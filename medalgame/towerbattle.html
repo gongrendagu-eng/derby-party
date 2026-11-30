@@ -760,7 +760,7 @@ async function padReq(sid,r){
     if(tm<0) return {ok:false,msg:'あなたは観戦です'};
     if(M.role[sid]!=='cmd') return {ok:false,msg:'クリスタルの場所は司令塔が決めます'};
     if(C.spot==='fixed') return {ok:false,msg:'今回はクリスタルの場所は決まっています'};
-    const k=[Math.floor(+r.bx),Math.floor(+r.by)]; if(!spotOK(tm,k)) return {ok:false,msg:REASON.spot};
+    const k=[Math.floor(+r.gx),Math.floor(+r.gy)]; if(!spotOK(tm,k)) return {ok:false,msg:REASON.spot};
     M.spot[tm]=k; lobbyDirty=panelDirty=true; return {ok:true,msg:'クリスタルの場所を決めました'};
   }
   if(t==='g:deck'){
@@ -774,7 +774,7 @@ async function padReq(sid,r){
   const p=G.players[slot]; let why='x';
   if(t==='g:send'){ if(p.role!=='front') return {ok:false,msg:'出撃は前線の仕事です'}; why=SIM.sendUnit(p,r.k); }
   else if(t==='g:build'){ if(p.role==='front') return {ok:false,msg:'前線は建物を置けません'}; why=SIM.buildStruct(p,r.k,Math.floor(+r.cx),Math.floor(+r.cy)); }
-  else if(t==='g:claim'){ if(p.role!=='eng') return {ok:false,msg:REASON.role}; why=SIM.claimBlock(p,Math.floor(+r.bx),Math.floor(+r.by)); }
+  else if(t==='g:claim'){ if(p.role!=='eng') return {ok:false,msg:REASON.role}; why=SIM.claimBlock(p,Math.floor(+r.gx),Math.floor(+r.gy)); }
   else if(t==='g:give') why=SIM.giveGold(p,r.r,r.a);
   else if(t==='g:target') why=SIM.setTarget(p,+r.tg);
   else if(t==='g:courier') why=SIM.sendCourier(p);
@@ -921,7 +921,7 @@ function lobbyDraw(){
 function lobbyTap(e){
   if(!P.lctx||!P.R) return; const r=e.target.getBoundingClientRect(), v=lobbyView(), wx=(e.clientX-r.left)/v.z+v.x, wy=(e.clientY-r.top)/v.z+v.y;
   let best=null,bd=90; for(const [bx,by] of lobbySpots()){ const p=SIM.blockCenter(bx,by), d=Math.hypot(p.x-wx,p.y-wy); if(d<bd){ bd=d; best=[bx,by]; } }
-  if(best) act('g:spot',{bx:best[0],by:best[1]});
+  if(best) act('g:spot',{gx:best[0],gy:best[1]});   // by は申請の仕組み(mg-core)が「受付済み」の印に使うので、マスは gx/gy で送る
 }
 /* ---- 試合中 ---- */
 function myRole(){ return P.me&&P.me.slot>=0?SIM.ROLES[P.me.slot&3]:null; }
@@ -971,7 +971,7 @@ function padView(){
 function mapTap(e){
   const role=myRole(); if(!role||!P.ctx||!P.R) return;
   const r=e.target.getBoundingClientRect(), v=padView(), wx=(e.clientX-r.left)/v.z+v.x, wy=(e.clientY-r.top)/v.z+v.y;
-  if(P.sel==='claim'){ act('g:claim',{bx:Math.floor(wx/BLK),by:Math.floor(wy/BLK)}); return; }
+  if(P.sel==='claim'){ act('g:claim',{gx:Math.floor(wx/BLK),gy:Math.floor(wy/BLK)}); return; }   // by は申請の仕組みで使うので gx/gy
   if(P.sel){ act('g:build',{k:P.sel,cx:Math.floor(wx/CELL),cy:Math.floor(wy/CELL)}); return; }
   // 自分の建物をタップ:強化・売る
   if(role!=='front'){ let best=null,bd=30; for(const s of P.R.structs) if(s.owner===P.me.slot){ const d=Math.hypot(s.x-wx,s.y-wy); if(d<bd){ bd=d; best=s; } }
