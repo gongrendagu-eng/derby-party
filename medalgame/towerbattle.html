@@ -642,8 +642,9 @@ function renderResult(side){
     <p class="note">参加料の合計 ${yen(R.pool)}枚 を配りました。${R.reason==='time'?'時間切れのため、クリスタルHPの割合で順位を決めました。':''}</p></div>
     <div class="teams">${[0,1,2,3].map(t=>roster(t)).join('')}</div>
     <div class="box" style="margin-top:12px"><h2>いまのメダル</h2><ul class="pl">${people().slice().sort((a,b)=>bal(b)-bal(a)).map(s=>`<li><span class="nm">${esc(nm(s))}</span>${M.team[s]>=0?`<small style="color:${TC[M.team[s]]}">${TN[M.team[s]]}</small>`:'<small>観戦</small>'}<small>${M.got[s]?'+'+yen(M.got[s]):''}${M.paid[s]?' −'+yen(M.paid[s]):''}</small><b>${yen(bal(s))}枚</b></li>`).join('')}</ul>
-    ${NORMAL?'<button class="btn pri" id="again">つぎの試合へ(ロビーにもどる)</button><p class="note">メダルは、いまの手持ちのまま続けます。終わるときは、右上の「ゲームを止める」で全員の貯金にもどします。</p>':`<p class="note">右上の「${CI.last?'結果を出す':esc(CI.next)+'へ進む'}」を押して進めてください。</p>`}</div>`;
-  if(NORMAL&&$('#again')) $('#again').onclick=nextMatch;
+    <button class="btn pri" id="again">つぎの試合へ(ロビーにもどる)</button>
+    ${NORMAL?'<p class="note">メダルは、いまの手持ちのまま続けます。終わるときは、右上の「ゲームを止める」で全員の貯金にもどします。</p>':`<p class="note">同じメンバーで、いまのメダルのまま続けます。タワーバトルを終えるときは、右上の「${CI.last?'結果を出す':esc(CI.next)+'へ進む'}」を押してください。</p>`}</div>`;
+  if($('#again')) $('#again').onclick=nextMatch;
 }
 /* ---- 試合の開始・終了 ---- */
 async function startMatch(){
@@ -705,7 +706,7 @@ async function abortMatch(){
 }
 // 通常モード:試合中に「やめる」を押した人を、配当のあとで貯金にもどす
 async function settleLeavers(){ for(const s of Object.keys(HOST.acc())){ const x=HOST.acc()[s].seat; if(x&&x.g===GID&&x.leave) await HOST.settle(s,'試合後').catch(e=>console.warn(e)); } panelDirty=true; }
-// 通常モード:結果のあと、同じメンバーでつぎの試合へ
+// 結果のあと、同じメンバーでつぎの試合へ(通常モード・掃除決めとも)
 async function nextMatch(){
   if(M.ph!=='result'||M.busy) return;
   M.ph='lobby'; G=null; M.slot={}; M.paid={}; M.pool=0; M.got={}; M.res=null; M.role={}; M.deck={}; lastMsgT=-1;
