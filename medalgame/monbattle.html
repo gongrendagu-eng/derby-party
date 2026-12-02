@@ -451,7 +451,7 @@ function handle(sid,a,d){
     s.log=r.log; if(r.log.evo) playBgmOnce('evolve');
     save(); sync(); return r.log.join('\n');
   }
-  if(a==='party' && S.phase==='party'){ const p=S.cur.party[sid]; if(!p||p.locked) return; Object.assign(p,d); sync(); return; }
+  if(a==='party' && S.phase==='party'){ const p=partyOf(sid); if(!p||p.locked||!d) return; if(d.m!=null&&s.mons[d.m|0]) p.m=d.m|0; if(d.tac&&TACTICS.some(t=>t[0]===d.tac)) p.tac=d.tac; if(d.ready!=null) p.ready=!!d.ready; sync(); return; }
   if(a==='bet' && S.phase==='party'){
     const P=S.cur; if(P.playing.includes(s.grp)) return;
     const old=P.bets[sid]; if(old) s.medal+=old.amt;
@@ -513,10 +513,10 @@ function nextMatch(){
   if(S.mi>=S.matches.length){ S.phase='final'; S.cur=null; playBgm('victory'); for(const s of S.students){ s.wasAbsent=s.absent; } save(); sync(); return; }
   const M=S.matches[S.mi];
   const party={}, borrowed=[];
+  const others=S.students.filter(s=>!M.p.includes(s.grp) && !s.absent && s.mons.length);   // 借りる人は両方のグループで重ならないように
   for(const side of [0,1]){
     const g=M.p[side];
     let mem=S.students.filter(s=>s.grp===g && !s.absent && s.mons.length);
-    const others=S.students.filter(s=>!M.p.includes(s.grp) && !s.absent && s.mons.length);
     while(mem.length<4 && others.length){ const b=others.splice(Math.floor(Math.random()*others.length),1)[0]; borrowed.push(b.id+'@'+side); mem.push(b); }
     mem.slice(0,4).forEach((s,i)=>{ party[s.id+'@'+side]={sid:s.id,side,m:0,tac:'gangan',pos:i,ex:borrowed.includes(s.id+'@'+side),ready:!s.human}; });
   }
