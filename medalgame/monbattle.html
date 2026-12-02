@@ -96,30 +96,57 @@ function imgOf(sp,st){ return 'mb-assets/mon/mon_'+String(sp).padStart(2,'0')+'_
 // じゅもん・とくぎ（名前はオリジナル）
 // k: phys=とくぎ（こうげき） spell=じゅもん（かしこさ） heal=回復 buff=味方の能力アップ debuff=相手の能力ダウン
 // tg: one=相手1体 all=相手全体 ally=味方1体 allies=味方全員 / sp=すばやさも少し計算に入る / hits=回数 / recoil=反動 / first=先に動く
+// lv：呪文の段階（技の練習で1→2→3に進化。進化すると下の段階は使えなくなる）、up：次の段階
 const SKILLS={
  kiba:{n:'ほのおのキバ',mp:3,k:'phys',pow:1.5,tg:'one',fx:'fx_fire',by:'atk'},
- kaenbreath:{n:'かえんのいき',mp:6,k:'phys',pow:0.85,tg:'all',fx:'fx_firestorm',by:'atk'},
+ kaenbreath:{n:'かえんのいき',mp:6,k:'phys',pow:0.6,tg:'all',fx:'fx_firestorm',by:'atk'},
  kudaki:{n:'いわくだき',mp:4,k:'phys',pow:1.75,tg:'one',fx:'fx_slash',by:'atk'},
- nagi:{n:'なぎはらい',mp:5,k:'phys',pow:0.75,tg:'all',fx:'fx_slash',by:'atk'},
+ nagi:{n:'なぎはらい',mp:5,k:'phys',pow:0.6,tg:'all',fx:'fx_slash',by:'atk'},
  tossin:{n:'すてみのとっしん',mp:5,k:'phys',pow:2.3,tg:'one',fx:'fx_slash',by:'atk',recoil:0.25},
  inazuma:{n:'いなずまぎり',mp:5,k:'phys',pow:1.65,tg:'one',fx:'fx_thunder',by:'atk'},
- kooribreath:{n:'こおりのいき',mp:6,k:'phys',pow:0.85,tg:'all',fx:'fx_ice',by:'def'},
+ kooribreath:{n:'こおりのいき',mp:6,k:'phys',pow:0.6,tg:'all',fx:'fx_ice',by:'def'},
  tsuki:{n:'すばやいつき',mp:2,k:'phys',pow:1.2,tg:'one',fx:'fx_slash',by:'spd',first:true,sp:true},
  renzoku:{n:'れんぞくぎり',mp:4,k:'phys',pow:0.7,hits:2,tg:'one',fx:'fx_slash',by:'spd',sp:true},
  kazakiri:{n:'かぜきりのやいば',mp:3,k:'phys',pow:1.35,tg:'one',fx:'fx_wind',by:'spd',sp:true},
- hinotama:{n:'ひのたま',mp:2,k:'spell',pow:1.35,tg:'one',fx:'fx_fire',by:'int'},
- daikaen:{n:'だいかえん',mp:7,k:'spell',pow:1.0,tg:'all',fx:'fx_firestorm',by:'int'},
- tsubute:{n:'こおりのつぶて',mp:3,k:'spell',pow:1.55,tg:'one',fx:'fx_ice',by:'int'},
- fubuki:{n:'ふぶき',mp:7,k:'spell',pow:1.0,tg:'all',fx:'fx_ice',by:'int'},
- kamaitachi:{n:'かまいたち',mp:3,k:'spell',pow:1.45,tg:'one',fx:'fx_wind',by:'spd',sp:true},
- tatsumaki:{n:'たつまき',mp:6,k:'spell',pow:0.95,tg:'all',fx:'fx_wind',by:'spd',sp:true},
- ikazuchi:{n:'いかずち',mp:5,k:'spell',pow:0.95,tg:'all',fx:'fx_thunder',by:'int'},
- raimei:{n:'らいめい',mp:6,k:'spell',pow:1.9,tg:'one',fx:'fx_thunder',by:'int'},
- bakuretsu:{n:'ばくれつ',mp:8,k:'spell',pow:1.35,tg:'all',fx:'fx_firestorm',by:'int'},
- daibaku:{n:'だいばくはつ',mp:12,k:'spell',pow:1.8,tg:'all',fx:'fx_firestorm',by:'int'},
- iyashi:{n:'いやしのひかり',mp:3,k:'heal',pow:1,tg:'ally',fx:'fx_heal',by:'int'},
- ookina:{n:'おおきないやし',mp:6,k:'heal',pow:2,tg:'ally',fx:'fx_heal',by:'int'},
- minna:{n:'みんなのいやし',mp:7,k:'heal',pow:0.75,tg:'allies',fx:'fx_heal',by:'hp'},
+ // ほのお
+ hinotama:{n:'ひのたま',mp:2,k:'spell',pow:1.3,tg:'one',fx:'fx_fire',by:'int',lv:1,up:'kaendama'},
+ kaendama:{n:'かえんだま',mp:5,k:'spell',pow:2.0,tg:'one',fx:'fx_fire',by:'int',lv:2,up:'goendama'},
+ goendama:{n:'ごうえんだま',mp:10,k:'spell',pow:3.0,tg:'one',fx:'fx_firestorm',by:'int',lv:3},
+ uzu:{n:'ほのおのうず',mp:5,k:'spell',pow:0.55,tg:'all',fx:'fx_fire',by:'int',lv:1,up:'daikaen'},
+ daikaen:{n:'だいかえん',mp:9,k:'spell',pow:0.8,tg:'all',fx:'fx_firestorm',by:'int',lv:2,up:'rengoku'},
+ rengoku:{n:'れんごく',mp:15,k:'spell',pow:1.1,tg:'all',fx:'fx_firestorm',by:'int',lv:3},
+ // こおり
+ tsubute:{n:'こおりのつぶて',mp:2,k:'spell',pow:1.3,tg:'one',fx:'fx_ice',by:'int',lv:1,up:'yari'},
+ yari:{n:'こおりのやり',mp:5,k:'spell',pow:2.0,tg:'one',fx:'fx_ice',by:'int',lv:2,up:'hyozan'},
+ hyozan:{n:'ひょうざんおとし',mp:10,k:'spell',pow:3.0,tg:'one',fx:'fx_ice',by:'int',lv:3},
+ tsumetai:{n:'つめたいかぜ',mp:5,k:'spell',pow:0.55,tg:'all',fx:'fx_ice',by:'int',lv:1,up:'fubuki'},
+ fubuki:{n:'ふぶき',mp:9,k:'spell',pow:0.8,tg:'all',fx:'fx_ice',by:'int',lv:2,up:'arashi'},
+ arashi:{n:'こおりのあらし',mp:15,k:'spell',pow:1.1,tg:'all',fx:'fx_ice',by:'int',lv:3},
+ // いかずち
+ dengeki:{n:'でんげき',mp:2,k:'spell',pow:1.3,tg:'one',fx:'fx_thunder',by:'int',lv:1,up:'raimei'},
+ raimei:{n:'らいめい',mp:5,k:'spell',pow:2.0,tg:'one',fx:'fx_thunder',by:'int',lv:2,up:'tenrai'},
+ tenrai:{n:'てんらい',mp:10,k:'spell',pow:3.0,tg:'one',fx:'fx_thunder',by:'int',lv:3},
+ ikazuchi:{n:'いかずち',mp:5,k:'spell',pow:0.55,tg:'all',fx:'fx_thunder',by:'int',lv:1,up:'raiu'},
+ raiu:{n:'らいう',mp:9,k:'spell',pow:0.8,tg:'all',fx:'fx_thunder',by:'int',lv:2,up:'raijin'},
+ raijin:{n:'らいじんのいかり',mp:15,k:'spell',pow:1.1,tg:'all',fx:'fx_thunder',by:'int',lv:3},
+ // かぜ（すばやさも少し入る）
+ kamaitachi:{n:'かまいたち',mp:2,k:'spell',pow:1.3,tg:'one',fx:'fx_wind',by:'spd',sp:true,lv:1,up:'shinkuu'},
+ shinkuu:{n:'しんくうは',mp:5,k:'spell',pow:2.0,tg:'one',fx:'fx_wind',by:'spd',sp:true,lv:2,up:'shinkuuyaiba'},
+ shinkuuyaiba:{n:'しんくうのやいば',mp:10,k:'spell',pow:3.0,tg:'one',fx:'fx_wind',by:'spd',sp:true,lv:3},
+ tsumuji:{n:'つむじかぜ',mp:5,k:'spell',pow:0.55,tg:'all',fx:'fx_wind',by:'spd',sp:true,lv:1,up:'tatsumaki'},
+ tatsumaki:{n:'たつまき',mp:9,k:'spell',pow:0.8,tg:'all',fx:'fx_wind',by:'spd',sp:true,lv:2,up:'daisenpu'},
+ daisenpu:{n:'だいせんぷう',mp:15,k:'spell',pow:1.1,tg:'all',fx:'fx_wind',by:'spd',sp:true,lv:3},
+ // ばくはつ（配合限定）
+ bakuretsu:{n:'ばくれつ',mp:8,k:'spell',pow:0.8,tg:'all',fx:'fx_firestorm',by:'int',lv:1,up:'daibaku'},
+ daibaku:{n:'だいばくはつ',mp:14,k:'spell',pow:1.15,tg:'all',fx:'fx_firestorm',by:'int',lv:2,up:'chobaku'},
+ chobaku:{n:'ちょうばくはつ',mp:22,k:'spell',pow:1.6,tg:'all',fx:'fx_firestorm',by:'int',lv:3},
+ // 回復
+ iyashi:{n:'いやしのひかり',mp:3,k:'heal',pow:1,tg:'ally',fx:'fx_heal',by:'int',lv:1,up:'ookina'},
+ ookina:{n:'おおきないやし',mp:6,k:'heal',pow:2,tg:'ally',fx:'fx_heal',by:'int',lv:2,up:'megumi'},
+ megumi:{n:'めぐみのひかり',mp:11,k:'heal',pow:3.5,tg:'ally',fx:'fx_heal',by:'int',lv:3},
+ minna:{n:'みんなのいやし',mp:9,k:'heal',pow:0.6,tg:'allies',fx:'fx_heal',by:'hp',lv:2,up:'ame'},
+ ame:{n:'いやしのあめ',mp:16,k:'heal',pow:1.0,tg:'allies',fx:'fx_heal',by:'hp',lv:3},
+ // 応援・じゃま
  mamori:{n:'まもりのひかり',mp:2,k:'buff',stat:'def',tg:'ally',fx:'fx_circle',by:'def'},
  minnamamori:{n:'みんなのまもり',mp:5,k:'buff',stat:'def',tg:'allies',fx:'fx_circle',by:'def'},
  chikara:{n:'ちからのうた',mp:3,k:'buff',stat:'atk',tg:'ally',fx:'fx_sparkle',by:'hp'},
@@ -127,8 +154,22 @@ const SKILLS={
  hayate:{n:'はやてのうた',mp:3,k:'buff',stat:'spd',tg:'ally',fx:'fx_wind',by:'spd'},
  kuzushi:{n:'まもりくずし',mp:3,k:'debuff',stat:'def',tg:'one',fx:'fx_circle',by:'int'},
  obie:{n:'おびえのさけび',mp:4,k:'debuff',stat:'atk',tg:'all',fx:'fx_sparkle',by:'hp'},
- ashidome:{n:'あしどめ',mp:2,k:'debuff',stat:'spd',tg:'one',fx:'fx_wind',by:'spd'}
+ ashidome:{n:'あしどめ',mp:2,k:'debuff',stat:'spd',tg:'one',fx:'fx_wind',by:'spd'},
+ // ふうじる（使ったターン＋3ターン。かしこさの差で決まりやすさが変わる）
+ jfuuji:{n:'じゅもんふうじ',mp:4,k:'seal',what:'spell',tg:'one',fx:'fx_circle',by:'int'},
+ wfuuji:{n:'わざふうじ',mp:4,k:'seal',what:'phys',tg:'one',fx:'fx_circle',by:'int'}
 };
+// 下の段階の技（進化の元）
+const DOWN={}; for(const k in SKILLS) if(SKILLS[k].up) DOWN[SKILLS[k].up]=k;
+const chainRoot=k=>{ while(DOWN[k]) k=DOWN[k]; return k; };
+// 封じる種類：じゅもん＝コマンドの「じゅもん」に入る技、わざ＝「とくぎ」
+const sealKind=k=>SKILLS[k].k==='phys'?'phys':'spell';
+// 古いデータの技をそろえる（同じ系統は高い段階だけ残す）
+function normSkills(m){
+  const best={};
+  for(const k of (m.skills||[])){ if(!SKILLS[k]) continue; const r=chainRoot(k); if(!best[r]||(SKILLS[k].lv||0)>(SKILLS[best[r]].lv||0)) best[r]=k; }
+  m.skills=Object.values(best); if(!m.skills.length) m.skills=['kiba']; return m;
+}
 const STARTER=['kiba','mamori','tsuki','hinotama','iyashi'];
 const TACTICS=[['gangan','ガンガンいこうぜ'],['minna','みんながんばれ'],['inochi','いのちだいじに'],['nomp','じゅもんつかうな']];
 const ACTIONS={
@@ -155,7 +196,7 @@ function growthCap(m){ return 180+60*m.gen; }
 // 能力の上限（MAX）
 const CAP={hp:450,mp:150,atk:150,def:150,spd:150,int:150};
 // 技の系統（育成画面のヒントに使う）
-const FAM={fire:{n:'ほのお',k:['kiba','kaenbreath','hinotama','daikaen']},ice:{n:'こおり',k:['kooribreath','tsubute','fubuki']},thunder:{n:'いかずち',k:['inazuma','ikazuchi','raimei']},wind:{n:'かぜ',k:['kazakiri','kamaitachi','tatsumaki']},power:{n:'ちから技',k:['kudaki','nagi','tossin']},speed:{n:'すばやい技',k:['tsuki','renzoku','hayate']},heal:{n:'回復',k:['iyashi','ookina','minna']},guard:{n:'まもり・応援',k:['mamori','minnamamori','chikara','yuuki']},weak:{n:'じゃま',k:['kuzushi','obie','ashidome']},blast:{n:'ばくはつ',k:['bakuretsu','daibaku']}};
+const FAM={fire:{n:'ほのお',k:['kiba','kaenbreath','hinotama','uzu']},ice:{n:'こおり',k:['kooribreath','tsubute','tsumetai']},thunder:{n:'いかずち',k:['inazuma','ikazuchi','dengeki']},wind:{n:'かぜ',k:['kazakiri','kamaitachi','tsumuji']},power:{n:'ちから技',k:['kudaki','nagi','tossin']},speed:{n:'すばやい技',k:['tsuki','renzoku','hayate']},heal:{n:'回復',k:['iyashi','minna']},guard:{n:'まもり・応援',k:['mamori','minnamamori','chikara','yuuki']},weak:{n:'じゃま',k:['kuzushi','obie','ashidome','jfuuji','wfuuji']},blast:{n:'ばくはつ',k:['bakuretsu']}};
 const FAM_BY_TYPE=[['fire','power','thunder'],['guard','power','ice'],['speed','wind'],['ice','thunder','heal','weak'],['heal','guard','fire']];
 function affinity(sp){
   const t=typeOf(sp), pri=FAM_BY_TYPE[t], all=Object.keys(FAM).filter(f=>f!=='blast');
@@ -179,7 +220,8 @@ function checkEvo(m,log){
   }
 }
 function learnRandom(m,strong){
-  const pool=Object.keys(SKILLS).filter(k=>!m.skills.includes(k));
+  const have=m.skills.map(chainRoot);
+  const pool=Object.keys(SKILLS).filter(k=>!DOWN[k]&&!have.includes(k)&&(k!=='bakuretsu'||m.sp>35));
   if(!pool.length) return null;
   const fav=affinity(m.sp).flatMap(f=>FAM[f].k);
   const w=pool.map(k=>{const s=SKILLS[k];let x=1+(m.s[s.by]||12)/12;if(fav.includes(k))x*=5;if(s.mp>=6&&m.st<1&&!strong)x*=0.3;if(strong&&s.mp>=5)x*=2.5;return x;});
@@ -218,9 +260,14 @@ function doAction(stu,d){
     m.fat=Math.min(100,m.fat+f); m.last=d.stat;
     if(RNG()<0.05){ const k=learnRandom(m); if(k) log.push('ひらめいた！「'+SKILLS[k].n+'」を おぼえた！'); }
   } else if(d.a==='practice'){
-    const p=0.2+m.prac/100;
-    if(RNG()<p){ const k=learnRandom(m); m.prac=0; log.push(k?'「'+SKILLS[k].n+'」を おぼえた！':'もう おぼえる技がない'); }
-    else { m.prac+=10; log.push('うまくいかなかった…（次の成功率 '+Math.round((0.2+m.prac/100)*100)+'%）'); }
+    const k0=d.k&&m.skills.includes(d.k)&&SKILLS[d.k].up?d.k:null;
+    const p=pracRate(m,k0);
+    if(RNG()<p){
+      m.prac=0;
+      if(k0){ const k1=SKILLS[k0].up; m.skills[m.skills.indexOf(k0)]=k1; log.push('★「'+SKILLS[k0].n+'」が「'+SKILLS[k1].n+'」に しんかした！'); log.evo=true; }
+      else { const k=learnRandom(m); log.push(k?'「'+SKILLS[k].n+'」を おぼえた！':'もう おぼえる技がない'); }
+    }
+    else { m.prac+=10; log.push('うまくいかなかった…（次の成功率 '+Math.round(pracRate(m,k0)*100)+'%）'); }
   } else if(d.a.startsWith('adv')){
     const lv=+d.a[3];
     const n=lv===1?1:2;
@@ -246,13 +293,15 @@ function doAction(stu,d){
     const nm=newMon(sp,Math.max(a.gen,b.gen)+1);
     for(const k of STAT_KEYS){ const ga=a.s[k]-newMon(a.sp).s[k], gb=b.s[k]-newMon(b.sp).s[k]; nm.s[k]+=Math.max(0,Math.floor((ga+gb)/5)); }
     const inh=[...new Set([...a.skills,...b.skills])].sort((x,y)=>SKILLS[y].mp-SKILLS[x].mp).slice(0,2);
-    nm.skills=[...new Set([...nm.skills,...inh])];
+    nm.skills=[...new Set([...nm.skills,...inh])]; normSkills(nm);
     stu.mons=[nm]; log.push(NAMES[a.sp][a.st]+'と '+NAMES[b.sp][b.st]+'を 配合した！'); log.push(monName(nm)+'が うまれた！（配合 '+nm.gen+'代目）'); log.evo=true;
     return {log};
   }
   if(m) checkEvo(m,log);
   return {log};
 }
+// 技の練習の成功率：新しい技 20%、2段階へ 20%、3段階へ 10%。失敗するたびに +10%
+function pracRate(m,k){ const base=k&&SKILLS[k].lv===2?0.1:0.2; return Math.min(1,base+m.prac/100); }
 // CPUの育成（10行動を使い切る）
 function cpuTrain(stu){
   let guard=40;
@@ -265,7 +314,8 @@ function cpuTrain(stu){
     else if(stu.medal>60) a=RNG()<0.75?'train_n':(stu.acts>=2?'practice':'train_n');
     else a=stu.medal>=10?'adv1':'rest';
     const t=m.s; const stat=pick(['hp','atk','def','spd','int','atk','hp']);
-    const r=doAction(stu,{m:mi,a,stat});
+    const up=m.skills.filter(k=>SKILLS[k].up);
+    const r=doAction(stu,{m:mi,a,stat,k:a==='practice'&&up.length&&RNG()<0.6?pick(up):null});
     if(r.err) { if(doAction(stu,{m:mi,a:'rest'}).err) break; }
   }
 }
@@ -274,7 +324,7 @@ function cpuTrain(stu){
 function makeUnit(stu,m,side,pos,tac,ex){
   return {uid:stu.id+'_'+side, sid:stu.id, side, pos, name:monName(m), sp:m.sp, st:m.st,
     icon:imgOf(m.sp,m.st), maxhp:m.s.hp, hp:m.s.hp, maxmp:m.s.mp, mp:m.s.mp, atk:m.s.atk, def:m.s.def, spd:m.s.spd, int:m.s.int,
-    skills:m.skills.slice(), tac:tac||'gangan', ex:!!ex, defend:false, buf:{atk:0,def:0,spd:0}, dbf:{atk:0,def:0,spd:0}};
+    skills:m.skills.slice(), tac:tac||'gangan', ex:!!ex, defend:false, buf:{atk:0,def:0,spd:0}, dbf:{atk:0,def:0,spd:0}, seal:{spell:0,phys:0}};
 }
 const alive=us=>us.filter(u=>u.hp>0);
 function frontPick(us){ // 前ほど狙われやすい
@@ -285,16 +335,16 @@ function frontPick(us){ // 前ほど狙われやすい
 function eff(u,st){ return u[st]*((u.buf&&u.buf[st]>0)?1.5:1)*((u.dbf&&u.dbf[st]>0)?0.67:1); }
 function aiCommand(B,u){
   const foes=B.sides[1-u.side], mates=B.sides[u.side];
-  const usable=u.tac==='nomp'?[]:u.skills.filter(k=>SKILLS[k].mp<=u.mp);
+  const usable=u.tac==='nomp'?[]:u.skills.filter(k=>SKILLS[k].mp<=u.mp&&!(u.seal&&u.seal[sealKind(k)]>0));
   const hurt=alive(mates).filter(x=>x.hp/x.maxhp<(u.tac==='inochi'?0.6:0.4)).sort((a,b)=>a.hp/a.maxhp-b.hp/b.maxhp);
   const heals=usable.filter(k=>SKILLS[k].k==='heal');
-  if(hurt.length && heals.length && u.tac!=='gangan'){ const k=hurt.length>=2&&heals.includes('minna')?'minna':heals.sort((a,b)=>SKILLS[b].pow-SKILLS[a].pow)[0]; return {a:'skill',k,t:hurt[0].uid}; }
+  if(hurt.length && heals.length && u.tac!=='gangan'){ const ha=heals.filter(k=>SKILLS[k].tg==='allies'), h1=heals.filter(k=>SKILLS[k].tg!=='allies'); const k=hurt.length>=2&&ha.length?ha[0]:(h1.sort((a,b)=>SKILLS[b].pow-SKILLS[a].pow)[0]||ha[0]); return {a:'skill',k,t:hurt[0].uid}; }
   if(u.tac==='inochi' && u.hp/u.maxhp<0.3 && RNG()<0.35) return {a:'def'};
   const t=frontPick(foes); if(!t) return {a:'def'};
   const nf=alive(foes).length;
   const atkSk=usable.filter(k=>SKILLS[k].k==='phys'||SKILLS[k].k==='spell');
   const val=k=>{ const S=SKILLS[k]; return S.pow*(S.hits||1)*(S.tg==='all'?nf*0.8:1)*(S.k==='spell'?u.int:u.atk)/Math.sqrt(S.mp+1); };
-  const sup=usable.filter(k=>SKILLS[k].k==='buff'||SKILLS[k].k==='debuff');
+  const sup=usable.filter(k=>SKILLS[k].k==='buff'||SKILLS[k].k==='debuff'||SKILLS[k].k==='seal');
   if(sup.length && B.turn<=3 && RNG()<(u.tac==='minna'?0.3:0.15)){ const k=pick(sup); const S=SKILLS[k]; return {a:'skill',k,t:S.k==='buff'?(S.tg==='ally'?pick(alive(mates)).uid:u.uid):t.uid}; }
   if(atkSk.length && RNG()<(u.tac==='gangan'?0.75:0.45)){ const k=atkSk.sort((a,b)=>val(b)-val(a))[0]; return {a:'skill',k,t:t.uid}; }
   return {a:'atk',t:t.uid};
@@ -336,6 +386,7 @@ function resolveTurn(B){
     let c=u._c;
     if(c.a==='def'){ ev.push({msg:u.name+'は みをまもっている。',actor:u.uid}); continue; }
     let S=c.a==='skill'?SKILLS[c.k]:null, pre='';
+    if(S && u.seal && u.seal[sealKind(c.k)]>0){ ev.push({msg:u.name+'は '+S.n+'を となえようとした！\nしかし '+(sealKind(c.k)==='phys'?'とくぎ':'じゅもん')+'は ふうじられている！',actor:u.uid}); continue; }
     if(S && u.mp<S.mp){ pre=u.name+'は MPがたりない！\n'; S=null; c={a:'atk',t:c.t}; }
     if(!S){ // たたかう
       const v=retarget(B,u,c.t,foes); const lines=[],hits=[],deads=[];
@@ -355,7 +406,7 @@ function resolveTurn(B){
     } else if(S.k==='heal'){
       const tg=S.tg==='allies'?alive(mates):[(()=>{let v=unitById(B,c.t);if(!v||v.hp<=0||v.side!==u.side)v=alive(mates).sort((a,b)=>a.hp/a.maxhp-b.hp/b.maxhp)[0];return v;})()];
       const hits=[]; const lines=[];
-      for(const v of tg){ const h=Math.min(v.maxhp-v.hp,Math.round((u.int*1.3+8)*S.pow*(0.9+RNG()*0.2))); v.hp+=h; hits.push({uid:v.uid,v:h}); lines.push(v.name+'の HPが '+h+' かいふくした！'); }
+      for(const v of tg){ const h=Math.min(v.maxhp-v.hp,Math.round((eff(u,'int')*0.8+5)*S.pow*(0.9+RNG()*0.2))); v.hp+=h; hits.push({uid:v.uid,v:h}); lines.push(v.name+'の HPが '+h+' かいふくした！'); }
       ev.push({msg:u.name+'の '+S.n+'！\n'+lines.join('\n'),actor:u.uid,fx:S.fx,hits,se:'heal'});
     } else if(S.k==='buff'||S.k==='debuff'){
       const up=S.k==='buff';
@@ -365,9 +416,15 @@ function resolveTurn(B){
       const lines=[],hits=[],bufs=[];
       for(const v of tg){ if(up) v.buf[S.stat]=4; else v.dbf[S.stat]=4; hits.push({uid:v.uid,v:0}); bufs.push({uid:v.uid,stat:S.stat,up}); lines.push(v.name+'の '+STAT_JP[S.stat]+'が '+(up?'あがった！':'さがった！')); }
       ev.push({msg:u.name+'の '+S.n+'！\n'+lines.join('\n'),actor:u.uid,fx:S.fx,hits,bufs,se:up?'heal':'spell'});
+    } else if(S.k==='seal'){
+      const v=retarget(B,u,c.t,foes); const p=Math.max(0.3,Math.min(0.9,0.6+(eff(u,'int')-eff(v,'int'))*0.005));
+      const nm=S.what==='phys'?'とくぎ':'じゅもん'; let line;
+      if(RNG()<p){ v.seal[S.what]=4; line=v.name+'の '+nm+'が ふうじられた！'; }
+      else line='しかし '+v.name+'には きかなかった！';
+      ev.push({msg:u.name+'の '+S.n+'！\n'+line,actor:u.uid,fx:S.fx,hits:[{uid:v.uid,v:0}],se:'spell'});
     }
   }
-  for(const u of all){ for(const k in u.buf) if(u.buf[k]>0) u.buf[k]--; for(const k in u.dbf) if(u.dbf[k]>0) u.dbf[k]--; delete u._c; }
+  for(const u of all){ for(const k in u.buf) if(u.buf[k]>0) u.buf[k]--; for(const k in u.dbf) if(u.dbf[k]>0) u.dbf[k]--; if(u.seal) for(const k in u.seal) if(u.seal[k]>0) u.seal[k]--; delete u._c; }
   B.cmds={}; B.turn++;
   return ev;
 }
@@ -390,7 +447,7 @@ const REAL=true;   // メダル口座につないだ版
 const STAT_COL={hp:'#3ddc84',mp:'#4da6ff',atk:'#ff6b6b',def:'#d2a36c',spd:'#ffe066',int:'#c49bff'};
 const ACT_STYLE={
  train_n:{c:'#ff9f43',d:'能力が 0〜4 あがる'},train_h:{c:'#ff5e57',d:'能力が 2〜6 あがる'},
- practice:{c:'#b48cff',d:'技を おぼえるかも'},adv1:{c:'#7fe0a0',d:'メダル・能力すこし'},adv2:{c:'#3fbf6a',d:'技の書が 見つかるかも'},
+ practice:{c:'#b48cff',d:'技を おぼえる・しんかさせる'},adv1:{c:'#7fe0a0',d:'メダル・能力すこし'},adv2:{c:'#3fbf6a',d:'技の書が 見つかるかも'},
  adv3:{c:'#d9a95b',d:'大当たりか、からっぽか'},rest:{c:'#6cb6ff',d:'つかれが へる・けがが治る'},egg:{c:'#ffe066',d:'新しいモンスター'},breed:{c:'#ff8ad8',d:'2体を合わせて 新しい1体に'}
 };
 const SVG_DUMBBELL='<svg viewBox="0 0 48 48" width="42" height="42" fill="none" stroke="#ffd6a8" stroke-width="4" stroke-linecap="round" aria-hidden="true"><path d="M10 16v16M16 12v24M32 12v24M38 16v16M16 24h16"/></svg>';
@@ -616,7 +673,7 @@ function statusBox(u,me,clickable){
   const an=S.cur&&S.cur.B&&S.cur.B.anim, hit=an&&an.hits.find(h=>h.uid===u.uid);
   const bc=dead?'#ff5555':low?'#ffb347':me?'#ffe066':'#fff';
   const bf=u.dbuf||u.buf||{}, df=u.ddbf||u.dbf||{};
-  const tags=['atk','def','spd'].map(k=>(bf[k]>0?'<span class="buf">'+STAT_JP[k]+'↑</span>':'')+(df[k]>0?'<span class="buf down">'+STAT_JP[k]+'↓</span>':'')).join('')+(u.defend&&S.cur.B.anim?'<span class="buf" style="color:#8ac4ff;border-color:#8ac4ff">ぼうぎょ</span>':'');
+  const tags=['atk','def','spd'].map(k=>(bf[k]>0?'<span class="buf">'+STAT_JP[k]+'↑</span>':'')+(df[k]>0?'<span class="buf down">'+STAT_JP[k]+'↓</span>':'')).join('')+(u.seal&&u.seal.spell>0?'<span class="buf down">じゅもん×</span>':'')+(u.seal&&u.seal.phys>0?'<span class="buf down">とくぎ×</span>':'')+(u.defend&&S.cur.B.anim?'<span class="buf" style="color:#8ac4ff;border-color:#8ac4ff">ぼうぎょ</span>':'');
   return '<div class="w st'+(hit&&hit.v<0?' hitbox':hit&&hit.v>0?' healbox':'')+'"'+(clickable?' data-tgt="'+u.uid+'"':'')+' style="position:relative;border-color:'+(clickable?'#ffe066':bc)+(me?';box-shadow:0 0 0 2px #000,0 0 0 6px #ffe066':'')+(clickable?';cursor:pointer':'')+'">'
    +(hit&&hit.miss?'<div class="num" style="top:20%;font-size:20px;color:#8ac4ff">ミス</div>':'')
    +(hit&&hit.v?'<div class="num" style="top:20%;font-size:26px;color:'+(hit.v>0?'#7fe0a0':'#ff6b6b')+'">'+(hit.v>0?'+'+hit.v:hit.v)+'</div>':'')
@@ -778,7 +835,7 @@ function monCard(m,i,sel){
    +'<div style="font-size:12px" class="muted">育ち '+m.g+(nx?'（次の進化 '+nx+'）':'（最終の姿）')+'</div>'
    +['hp','mp','atk','def','spd','int'].map(k=>'<div style="display:grid;grid-template-columns:62px 1fr 36px;gap:6px;align-items:center;font-size:13px"><span style="color:'+STAT_COL[k]+'">'+STAT_JP[k]+'</span>'+barHtml(m.s[k],CAP[k],STAT_COL[k])+'<span'+(m.s[k]>=CAP[k]?' class="y"':'')+'>'+(m.s[k]>=CAP[k]?'MAX':m.s[k])+'</span></div>').join('')
    +'<div style="font-size:12px;margin-top:3px">つかれ '+fat+'　'+(m.inj?'<span class="r">けが（休むあと'+m.inj+'回）</span>':'')+'</div>'
-   +'<div style="font-size:12px" class="muted">技：'+m.skills.map(k=>SKILLS[k].n).join('・')+'</div>'
+   +'<div style="font-size:12px" class="muted">技：'+m.skills.map(k=>SKILLS[k].n+(SKILLS[k].lv?['','Ⅰ','Ⅱ','Ⅲ'][SKILLS[k].lv]:'')).join('・')+'</div>'
    +'<div style="font-size:12px;color:#c9b6ff">おぼえやすい：'+affinity(m.sp).map(f=>FAM[f].n).join('・')+'</div></div></div></div>';
 }
 function padMonList(s,selectable){ return '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:10px;margin-top:10px">'+s.mons.map((m,i)=>monCard(m,i,selectable&&padUI.m===i)).join('')+'</div>'; }
@@ -805,10 +862,16 @@ function padTrain(s){
       +'<span class="acticon" style="border-color:'+st.c+'">'+actIcon(a)+'</span>'
       +'<span style="display:flex;flex-direction:column;align-items:flex-start;gap:2px"><span style="font-size:17px">'+A.n+'</span><span style="font-size:12px;color:#ddd">行動'+A.act+'・'+(A.med?A.med+'枚':'メダルなし')+'</span><span style="font-size:11px;color:'+st.c+'">'+st.d+'</span></span></button>'; };
   h+='<div class="w" style="padding:12px;margin-top:10px"><div class="muted" style="font-size:13px;margin-bottom:6px">「'+(m?esc(monName(m)):'')+'」を育てる（上のカードをタップで切りかえ）</div>';
-  if(padUI.menu==='train_n'||padUI.menu==='train_h'){
+  if(padUI.menu==='practice'){
+    const ups=m.skills.filter(k=>SKILLS[k].up);
+    h+='<div style="font-size:18px;margin-bottom:6px">技の練習：なにを練習する？</div><div class="row">'
+     +'<button data-prac="" style="border-color:#b48cff;background:#b48cff22;font-size:17px;padding:10px 14px">新しい技をおぼえる<br><span style="font-size:12px;color:#ddd">成功率 '+Math.round(pracRate(m,null)*100)+'%</span></button>'
+     +ups.map(k=>'<button data-prac="'+k+'" style="border-color:#ffb347;background:#ffb34722;font-size:17px;padding:10px 14px">'+SKILLS[k].n+'を きたえる<br><span style="font-size:12px;color:#ddd">しんかすると 下の技は使えなくなる・成功率 '+Math.round(pracRate(m,k)*100)+'%</span></button>').join('')
+     +'<button class="sm" data-menu="">もどる</button></div>';
+  } else if(padUI.menu==='train_n'||padUI.menu==='train_h'){
     h+='<div style="font-size:18px;margin-bottom:6px">'+ACTIONS[padUI.menu].n+'：どの能力？</div><div class="row">'+['hp','mp','atk','def','spd','int'].map(k=>'<button data-stat="'+k+'" style="border-color:'+STAT_COL[k]+';color:'+STAT_COL[k]+';background:'+STAT_COL[k]+'22;font-size:18px;padding:10px 16px">'+STAT_JP[k]+'</button>').join('')+'<button class="sm" data-menu="">もどる</button></div>';
   } else {
-    h+='<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:10px">'+btn('train_n',' data-open="1"')+btn('train_h',' data-open="1"')+btn('practice')+btn('adv1')+btn('adv2')+btn('adv3')+btn('rest')+btn('egg')+(s.mons.length>=2?btn('breed'):'')+'</div>';
+    h+='<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:10px">'+btn('train_n',' data-open="1"')+btn('train_h',' data-open="1"')+btn('practice',' data-open="1"')+btn('adv1')+btn('adv2')+btn('adv3')+btn('rest')+btn('egg')+(s.mons.length>=2?btn('breed'):'')+'</div>';
   }
   return h+'</div>';
 }
@@ -859,8 +922,8 @@ function padBattle(s){
     let cmd='<div class="w cmd" style="padding:8px;width:230px">'+[['atk','たたかう'],['spell','じゅもん'],['tech','とくぎ'],['def','ぼうぎょ'],['auto','おまかせ']].map(c=>'<button data-cmd="'+c[0]+'" style="color:'+(padUI.cmd===c[0]?'#ffe066':'#fff')+'">'+(padUI.cmd===c[0]?'▶':'　')+c[1]+'</button>').join('')+'</div>';
     let sub='';
     if(padUI.cmd==='spell'||padUI.cmd==='tech'){
-      const list=myU.skills.filter(k=>padUI.cmd==='tech'?SKILLS[k].k==='phys':SKILLS[k].k!=='phys');
-      sub='<div class="w cmd" style="padding:8px;width:270px">'+(list.length?list.map(k=>'<button data-sk="'+k+'" '+(SKILLS[k].mp>myU.mp?'disabled':'')+' style="display:flex;justify-content:space-between;font-size:19px;color:'+(padUI.sub===k?'#ffe066':'#fff')+'"><span>'+(padUI.sub===k?'▶':'　')+SKILLS[k].n+'</span><span>'+SKILLS[k].mp+'MP</span></button>').join(''):'<div class="muted" style="padding:8px">おぼえていない</div>')+'</div>';
+      const list=myU.skills.filter(k=>padUI.cmd==='tech'?SKILLS[k].k==='phys':SKILLS[k].k!=='phys'); const sealed=myU.seal&&myU.seal[padUI.cmd==='tech'?'phys':'spell']>0;
+      sub='<div class="w cmd" style="padding:8px;width:270px">'+(sealed?'<div class="r" style="padding:4px 8px">ふうじられている！</div>':'')+(list.length?list.map(k=>'<button data-sk="'+k+'" '+(SKILLS[k].mp>myU.mp||sealed?'disabled':'')+' style="display:flex;justify-content:space-between;font-size:19px;color:'+(padUI.sub===k?'#ffe066':'#fff')+'"><span>'+(padUI.sub===k?'▶':'　')+SKILLS[k].n+'</span><span>'+SKILLS[k].mp+'MP</span></button>').join(''):'<div class="muted" style="padding:8px">おぼえていない</div>')+'</div>';
     }
     let txt=myU.name+'は どうする？';
     if(padUI.need) txt=padUI.need==='ally'?'だれに？（上のなかまの枠をタップ）':'だれに？（あいてのモンスターをタップ）';
@@ -888,7 +951,7 @@ function render(){
   window.scrollTo(0,sy);
 }
 document.addEventListener('click',e=>{
-  const t=e.target.closest('[data-pickg],[data-doname],[data-noname],[data-view],[data-h],[data-cfg],[data-absent],[data-move],[data-login],[data-logout],[data-sound],[data-pm],[data-act],[data-stat],[data-menu],[data-egg],[data-pmon],[data-tac],[data-pos],[data-ready],[data-bside],[data-bamt],[data-dobet],[data-cmd],[data-sk],[data-tgt]');
+  const t=e.target.closest('[data-pickg],[data-prac],[data-doname],[data-noname],[data-view],[data-h],[data-cfg],[data-absent],[data-move],[data-login],[data-logout],[data-sound],[data-pm],[data-act],[data-stat],[data-menu],[data-egg],[data-pmon],[data-tac],[data-pos],[data-ready],[data-bside],[data-bamt],[data-dobet],[data-cmd],[data-sk],[data-tgt]');
   if(!t) return; const d=t.dataset;
   if(d.view){ VIEW=d.view; if(VIEW==='pad'&&!ME){ ME=S.students[0].id; handle(ME,'claim'); } padMsg=''; render(); return; }
   if(d.sound){ soundOn=!soundOn; ac()&&AC.resume&&AC.resume(); if(soundOn) playBgm(bgmName); else stopBgm(); render(); return; }
@@ -919,6 +982,7 @@ document.addEventListener('click',e=>{
   if(d.pm!=null && S.phase==='party'){ send('party',{m:+d.pm,ready:false}); return; }
   if(d.open){ padUI.menu=d.act; render(); return; }
   if(d.menu!=null){ padUI.menu=null; render(); return; }
+  if(d.prac!=null){ padUI.menu=null; send('act',{m:padUI.m,a:'practice',k:d.prac||null}); return; }
   if(d.stat){ const a=padUI.menu; padUI.menu=null; send('act',{m:padUI.m,a,stat:d.stat}); return; }
   if(d.act){ send('act',{m:padUI.m,a:d.act}); return; }
   if(d.egg){ padMsg=''; send('act',{m:padUI.m,a:'egg',choice:d.egg}); return; }
@@ -1017,7 +1081,7 @@ async function hostMain(){
   ids.forEach((sid,i)=>{
     const tok='u'+(i+1); TOK[sid]=tok; SID[tok]=sid;
     const r=rec(sid)||{};
-    S.students.push({id:tok,sid,name:sid,grp:r.grp!=null?r.grp:i%4,medal:CB[sid]||0,acts:acts?Math.max(0,acts[sid]|0):0,mons:r.mons||[],human:false,absent:false,wasAbsent:!!r.wasAbsent,log:[]});
+    S.students.push({id:tok,sid,name:sid,grp:r.grp!=null?r.grp:i%4,medal:CB[sid]||0,acts:acts?Math.max(0,acts[sid]|0):0,mons:(r.mons||[]).map(normSkills),human:false,absent:false,wasAbsent:!!r.wasAbsent,log:[]});
   });
   if(acts) S.actsGiven=true;
   monJ={}; S.students.forEach(s=>monJ[s.id]=JSON.stringify({mons:s.mons,grp:s.grp,wasAbsent:!!s.wasAbsent}));
