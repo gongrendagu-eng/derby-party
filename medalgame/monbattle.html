@@ -423,15 +423,15 @@ function resolveTurn(B){
     const foes=B.sides[1-u.side], mates=B.sides[u.side];
     if(!alive(foes).length) break;
     let c=u._c;
-    if(u.sts&&u.sts.par>0&&RNG()<0.5){ ev.push({msg:u.name+'は からだが しびれて うごけない！',actor:u.uid}); continue; }
-    if(c.a==='def'){ ev.push({msg:u.name+'は みをまもっている。',actor:u.uid}); continue; }
+    if(u.sts&&u.sts.par>0&&RNG()<0.5){ ev.push({msg:u.name+'は からだが しびれて うごけない！',actor:u.uid,se:'para'}); continue; }
+    if(c.a==='def'){ ev.push({msg:u.name+'は みをまもっている。',actor:u.uid,se:'guard'}); continue; }
     let S=c.a==='skill'?SKILLS[c.k]:null, pre='';
-    if(S && u.seal && u.seal[sealKind(c.k)]>0){ ev.push({msg:u.name+'は '+S.n+'を となえようとした！\nしかし '+(sealKind(c.k)==='phys'?'とくぎ':'じゅもん')+'は ふうじられている！',actor:u.uid}); continue; }
+    if(S && u.seal && u.seal[sealKind(c.k)]>0){ ev.push({msg:u.name+'は '+S.n+'を となえようとした！\nしかし '+(sealKind(c.k)==='phys'?'とくぎ':'じゅもん')+'は ふうじられている！',actor:u.uid,se:'fail'}); continue; }
     if(S && u.mp<S.mp){ pre=u.name+'は MPがたりない！\n'; S=null; c={a:'atk',t:c.t}; }
     if(!S){ // たたかう
       const v=retarget(B,u,c.t,foes); const lines=[],hits=[],deads=[];
       const r=hitOne(u,v,1,null,lines,hits,deads);
-      ev.push({msg:pre+u.name+'の こうげき！\n'+lines.join('\n'),actor:u.uid,fx:r.miss?null:r.crit?'fx_sparkle':'fx_slash',hits,crit:r.crit,se:r.miss?null:r.crit?'crit':'hit'});
+      ev.push({msg:pre+u.name+'の こうげき！\n'+lines.join('\n'),actor:u.uid,fx:r.miss?null:r.crit?'fx_sparkle':'fx_slash',hits,crit:r.crit,se:r.miss?'miss':r.crit?'crit':'hit',cast:'atk'});
       for(const d of deads) ev.push({msg:d.name+'を たおした！',dead:d.uid,se:'down'});
       continue;
     }
@@ -441,13 +441,13 @@ function resolveTurn(B){
       const tg=S.tg==='all'?alive(foes):[retarget(B,u,c.t,foes)];
       for(const v of tg){ for(let h=0;h<(S.hits||1);h++){ if(v.hp<=0) break; const r=hitOne(u,v,S.pow,S,lines,hits,deads); crit=crit||!!r.crit; total+=r.d||0; } }
       if(S.recoil && total>0){ const rc=Math.max(1,Math.round(total*S.recoil)); u.hp=Math.max(0,u.hp-rc); hits.push({uid:u.uid,v:-rc}); lines.push(u.name+'も はんどうで '+rc+'の ダメージ！'); if(u.hp<=0) deads.push(u); }
-      ev.push({msg:u.name+'の '+S.n+'！\n'+lines.join('\n'),actor:u.uid,fx:S.fx,hits,crit,se:S.k==='spell'?'spell':crit?'crit':'hit'});
+      ev.push({msg:u.name+'の '+S.n+'！\n'+lines.join('\n'),actor:u.uid,fx:S.fx,hits,crit,se:crit?'crit':(hits.length&&hits.every(h=>h.miss))?'miss':'hit',cast:S.k,el:S.el||(S.fx==='fx_firestorm'?'blast':S.fx==='fx_slash'?'slash':'')});
       for(const d of deads) ev.push({msg:d.name+(d.side===u.side?'は たおれた…':'を たおした！'),dead:d.uid,se:'down'});
     } else if(S.k==='heal'){
       const tg=S.tg==='allies'?alive(mates):[(()=>{let v=unitById(B,c.t);if(!v||v.hp<=0||v.side!==u.side)v=alive(mates).sort((a,b)=>a.hp/a.maxhp-b.hp/b.maxhp)[0];return v;})()];
       const hits=[]; const lines=[];
       for(const v of tg){ const h=Math.min(v.maxhp-v.hp,Math.round((eff(u,'int')*0.8+5)*S.pow*(0.9+RNG()*0.2))); v.hp+=h; hits.push({uid:v.uid,v:h}); lines.push(v.name+'の HPが '+h+' かいふくした！'); }
-      ev.push({msg:u.name+'の '+S.n+'！\n'+lines.join('\n'),actor:u.uid,fx:S.fx,hits,se:'heal'});
+      ev.push({msg:u.name+'の '+S.n+'！\n'+lines.join('\n'),actor:u.uid,fx:S.fx,hits,se:'heal',cast:'spell'});
     } else if(S.k==='buff'||S.k==='debuff'){
       const up=S.k==='buff';
       let tg;
@@ -455,20 +455,20 @@ function resolveTurn(B){
       else tg=S.tg==='all'?alive(foes):[retarget(B,u,c.t,foes)];
       const lines=[],hits=[],bufs=[];
       for(const v of tg){ if(up) v.buf[S.stat]=4; else v.dbf[S.stat]=4; hits.push({uid:v.uid,v:0}); bufs.push({uid:v.uid,stat:S.stat,up}); lines.push(v.name+'の '+STAT_JP[S.stat]+'が '+(up?'あがった！':'さがった！')); }
-      ev.push({msg:u.name+'の '+S.n+'！\n'+lines.join('\n'),actor:u.uid,fx:S.fx,hits,bufs,se:up?'heal':'spell'});
+      ev.push({msg:u.name+'の '+S.n+'！\n'+lines.join('\n'),actor:u.uid,fx:S.fx,hits,bufs,se:up?'up':'debuff',cast:'spell'});
     } else if(S.k==='status'){
       const lines=[],hits=[]; const tg=S.tg==='all'?alive(foes):[retarget(B,u,c.t,foes)];
       for(const v of tg){ hits.push({uid:v.uid,v:0}); if(!tryInflict(v,S,lines)) lines.push(v.name+'には きかなかった！'); }
-      ev.push({msg:u.name+'の '+S.n+'！\n'+lines.join('\n'),actor:u.uid,fx:S.fx,hits,se:'spell'});
+      ev.push({msg:u.name+'の '+S.n+'！\n'+lines.join('\n'),actor:u.uid,fx:S.fx,hits,se:/おかされた|しびれて/.test(lines.join(''))?'status':'nofx',cast:'spell'});
     } else if(S.k==='seal'){
       const v=retarget(B,u,c.t,foes); const p=Math.max(0.3,Math.min(0.9,0.6+(eff(u,'int')-eff(v,'int'))*0.005))*resMul(v,'seal');
       const nm=S.what==='phys'?'とくぎ':'じゅもん'; let line;
       if(RNG()<p){ v.seal[S.what]=4; line=v.name+'の '+nm+'が ふうじられた！'; }
       else line='しかし '+v.name+'には きかなかった！';
-      ev.push({msg:u.name+'の '+S.n+'！\n'+line,actor:u.uid,fx:S.fx,hits:[{uid:v.uid,v:0}],se:'spell'});
+      ev.push({msg:u.name+'の '+S.n+'！\n'+line,actor:u.uid,fx:S.fx,hits:[{uid:v.uid,v:0}],se:/ふうじられた/.test(line)?'seal':'nofx',cast:'spell'});
     }
   }
-  if(alive(B.sides[0]).length&&alive(B.sides[1]).length) for(const u of all){ if(u.hp>0&&u.sts&&u.sts.psn>0){ const d=Math.max(1,Math.round(u.maxhp/10)); u.hp=Math.max(0,u.hp-d); const e={msg:u.name+'は どくで '+d+'の ダメージ！',hits:[{uid:u.uid,v:-d}]}; ev.push(e); if(u.hp<=0) ev.push({msg:u.name+'は たおれた…',dead:u.uid,se:'down'}); } }
+  if(alive(B.sides[0]).length&&alive(B.sides[1]).length) for(const u of all){ if(u.hp>0&&u.sts&&u.sts.psn>0){ const d=Math.max(1,Math.round(u.maxhp/10)); u.hp=Math.max(0,u.hp-d); const e={msg:u.name+'は どくで '+d+'の ダメージ！',hits:[{uid:u.uid,v:-d}],se:'poison'}; ev.push(e); if(u.hp<=0) ev.push({msg:u.name+'は たおれた…',dead:u.uid,se:'down'}); } }
   for(const u of all){ if(u.sts){ if(u.sts.psn>0) u.sts.psn--; if(u.sts.par>0) u.sts.par--; } }
   for(const u of all){ for(const k in u.buf) if(u.buf[k]>0) u.buf[k]--; for(const k in u.dbf) if(u.dbf[k]>0) u.dbf[k]--; if(u.seal) for(const k in u.seal) if(u.seal[k]>0) u.seal[k]--; delete u._c; }
   B.cmds={}; B.turn++;
@@ -552,6 +552,7 @@ function handle(sid,a,d){
     if(r.err) return r.err;
     if(r.need) return 'NEED:'+r.need;
     s.log=r.log; if(r.log.evo) playBgmOnce('evolve');
+    else { const t=r.log.join(' '); se(/おぼえた/.test(t)?'learn':/メダルを/.test(t)?'coin':/あがった/.test(t)?'stat':/休んだ/.test(t)?'rest':'ng'); }
     save(); sync(); return r.log.join('\n');
   }
   if(a==='party' && S.phase==='party'){ const p=partyOf(sid); if(!p||p.locked||!d) return; if(d.m!=null&&s.mons[d.m|0]) p.m=d.m|0; if(d.tac&&TACTICS.some(t=>t[0]===d.tac)) p.tac=d.tac; if(d.ready!=null) p.ready=!!d.ready; sync(); return; }
@@ -648,6 +649,7 @@ function beginInput(){
   const w=battleWinner(B,S.cfg.judge); if(w>=0) return endBattle(w);
   B.cmds={}; B.got={};
   const humans=B.sides.flat().filter(u=>u.hp>0 && stu(u.sid).human && S.cur.mode==='cmd');
+  se('turn');
   if(!humans.length){ B.phase='anim'; B.msg='ターン '+B.turn; sync(); setTimeout(runTurn,700); return; }
   B.phase='input'; B.deadline=Date.now()+S.cfg.inputSec*1000; B.need=humans.map(u=>u.uid); B.msg='ターン '+B.turn+'　コマンドを えらんでください';
   sync();
@@ -673,7 +675,7 @@ function runTurn(){
     for(const h of (e.hits||[])){ const u=unitById(B,h.uid); u.dhp=Math.max(0,Math.min(u.maxhp,u.dhp+h.v)); }
     if(e.dead){ unitById(B,e.dead).dead=true; }
     for(const b of (e.bufs||[])){ const bu=unitById(B,b.uid); if(b.up){ bu.dbuf=bu.dbuf||{}; bu.dbuf[b.stat]=3; } else { bu.ddbf=bu.ddbf||{}; bu.ddbf[b.stat]=3; } }
-    se(e.se); sync();
+    seEvent(e); sync();
     setTimeout(step,e.dead?800:1250);
   };
   step();
@@ -694,7 +696,59 @@ function endBattle(w){
 let AC=null, soundOn=false, bgmEl=null, bgmName='';
 function ac(){ if(!AC){ try{AC=new (window.AudioContext||window.webkitAudioContext)();}catch(e){} } return AC; }
 function tone(f,d,type,vol,slide){ const a=ac(); if(!a||!soundOn) return; const o=a.createOscillator(), g=a.createGain(); o.type=type||'square'; o.frequency.value=f; if(slide) o.frequency.exponentialRampToValueAtTime(slide,a.currentTime+d); g.gain.value=vol||0.08; g.gain.exponentialRampToValueAtTime(0.001,a.currentTime+d); o.connect(g).connect(a.destination); o.start(); o.stop(a.currentTime+d); }
-function se(k){ if(VIEW!=='host'||!k) return; if(k==='hit') tone(180,0.15,'square',0.1,60); if(k==='crit'){tone(900,0.08,'square',0.1);setTimeout(()=>tone(200,0.25,'sawtooth',0.12,50),80);} if(k==='spell') tone(500,0.4,'triangle',0.1,1400); if(k==='heal'){tone(660,0.15,'sine',0.1);setTimeout(()=>tone(990,0.25,'sine',0.1),120);} if(k==='down') tone(300,0.5,'sawtooth',0.08,40); if(k==='win'){[523,659,784,1046].forEach((f,i)=>setTimeout(()=>tone(f,0.25,'square',0.08),i*130));} }
+// ===== 効果音（その場で合成。先生のPCだけで鳴る） =====
+const SE_VOL=0.9; let seBus=null, noiseBuf=null;
+function bus(){ const a=ac(); if(!a) return null; if(!seBus){ seBus=a.createGain(); seBus.gain.value=SE_VOL; const c=a.createDynamicsCompressor(); seBus.connect(c).connect(a.destination); } return seBus; }
+function noise(){ const a=ac(); if(!noiseBuf){ noiseBuf=a.createBuffer(1,a.sampleRate*1.5,a.sampleRate); const d=noiseBuf.getChannelData(0); for(let i=0;i<d.length;i++) d[i]=Math.random()*2-1; } return noiseBuf; }
+// 音：o={f,f2,d,type,vol,at,delay}
+function osc(o){ const a=ac(), B=bus(); if(!a||!B||!soundOn) return; const t=a.currentTime+(o.delay||0); const n=a.createOscillator(), g=a.createGain(); n.type=o.type||'square'; n.frequency.setValueAtTime(o.f,t); if(o.f2) n.frequency.exponentialRampToValueAtTime(o.f2,t+o.d); g.gain.setValueAtTime(0.0001,t); g.gain.exponentialRampToValueAtTime(o.vol||0.15,t+(o.at||0.005)); g.gain.exponentialRampToValueAtTime(0.0001,t+o.d); n.connect(g).connect(B); n.start(t); n.stop(t+o.d+0.02); }
+// ノイズ：o={d,vol,type,f,f2,q,at,delay}
+function nz(o){ const a=ac(), B=bus(); if(!a||!B||!soundOn) return; const t=a.currentTime+(o.delay||0); const src=a.createBufferSource(); src.buffer=noise(); const fl=a.createBiquadFilter(); fl.type=o.type||'lowpass'; fl.frequency.setValueAtTime(o.f||1000,t); if(o.f2) fl.frequency.exponentialRampToValueAtTime(o.f2,t+o.d); fl.Q.value=o.q||1; const g=a.createGain(); g.gain.setValueAtTime(0.0001,t); g.gain.exponentialRampToValueAtTime(o.vol||0.3,t+(o.at||0.005)); g.gain.exponentialRampToValueAtTime(0.0001,t+o.d); src.connect(fl).connect(g).connect(B); src.start(t,Math.random()*0.3); src.stop(t+o.d+0.02); }
+const SND={
+  hit(){ nz({d:0.18,vol:0.55,type:'lowpass',f:2200,f2:300}); osc({f:150,f2:45,d:0.2,type:'sine',vol:0.5}); },
+  crit(){ osc({f:1600,d:0.08,type:'square',vol:0.12}); osc({f:2400,d:0.08,type:'square',vol:0.08,delay:0.04}); nz({d:0.35,vol:0.7,type:'lowpass',f:4000,f2:200,delay:0.08}); osc({f:120,f2:35,d:0.4,type:'sine',vol:0.6,delay:0.08}); },
+  slash(){ nz({d:0.16,vol:0.45,type:'bandpass',f:1500,f2:6000,q:2}); SND.hit(); },
+  miss(){ nz({d:0.22,vol:0.35,type:'bandpass',f:3000,f2:800,q:3}); },
+  guard(){ osc({f:880,d:0.25,type:'triangle',vol:0.15}); osc({f:1320,d:0.2,type:'triangle',vol:0.1,delay:0.02}); },
+  castspell(){ [0,1,2,3,4].forEach(i=>osc({f:700+i*180,d:0.07,type:'square',vol:0.06,delay:i*0.035})); },
+  castphys(){ nz({d:0.12,vol:0.3,type:'highpass',f:2000}); osc({f:400,f2:900,d:0.12,type:'sawtooth',vol:0.07}); },
+  fire(){ nz({d:0.7,vol:0.6,type:'lowpass',f:400,f2:3000,at:0.08}); osc({f:90,f2:60,d:0.6,type:'sawtooth',vol:0.15}); },
+  ice(){ [2093,1760,2637,1568,2349].forEach((f,i)=>osc({f,d:0.25,type:'triangle',vol:0.08,delay:i*0.05})); nz({d:0.3,vol:0.35,type:'highpass',f:5000,delay:0.1}); },
+  thunder(){ nz({d:0.12,vol:0.7,type:'highpass',f:1500}); nz({d:0.9,vol:0.6,type:'lowpass',f:500,f2:80,delay:0.08}); osc({f:60,f2:30,d:0.9,type:'sine',vol:0.5,delay:0.08}); },
+  wind(){ nz({d:0.8,vol:0.45,type:'bandpass',f:400,f2:2500,q:4,at:0.2}); nz({d:0.6,vol:0.3,type:'bandpass',f:2500,f2:600,q:4,delay:0.3}); },
+  blast(){ nz({d:1.1,vol:0.85,type:'lowpass',f:1500,f2:60,at:0.01}); osc({f:80,f2:25,d:1.0,type:'sine',vol:0.7}); osc({f:50,f2:20,d:1.0,type:'square',vol:0.12}); },
+  heal(){ [784,988,1175,1568].forEach((f,i)=>osc({f,d:0.35,type:'sine',vol:0.14,delay:i*0.07})); osc({f:2349,d:0.5,type:'sine',vol:0.05,delay:0.28}); },
+  up(){ [523,659,784,1046].forEach((f,i)=>osc({f,d:0.12,type:'square',vol:0.07,delay:i*0.06})); },
+  debuff(){ [880,740,622,523].forEach((f,i)=>osc({f,d:0.13,type:'square',vol:0.07,delay:i*0.07})); },
+  status(){ osc({f:300,f2:180,d:0.5,type:'sawtooth',vol:0.08}); [0,1,2].forEach(i=>osc({f:420,f2:260,d:0.12,type:'sine',vol:0.12,delay:0.1+i*0.12})); },
+  poison(){ [0,1,2].forEach(i=>osc({f:220+i*40,f2:500,d:0.08,type:'sine',vol:0.18,delay:i*0.09})); osc({f:130,f2:70,d:0.2,type:'square',vol:0.06,delay:0.25}); },
+  para(){ for(let i=0;i<6;i++) osc({f:1800+Math.random()*900,d:0.04,type:'square',vol:0.06,delay:i*0.05}); nz({d:0.3,vol:0.25,type:'highpass',f:3000}); },
+  seal(){ osc({f:600,f2:150,d:0.5,type:'triangle',vol:0.15}); osc({f:300,d:0.15,type:'square',vol:0.06,delay:0.45}); },
+  nofx(){ osc({f:300,f2:200,d:0.18,type:'square',vol:0.06}); },
+  fail(){ osc({f:200,d:0.12,type:'square',vol:0.08}); osc({f:150,d:0.2,type:'square',vol:0.08,delay:0.13}); },
+  down(){ osc({f:500,f2:60,d:0.7,type:'sawtooth',vol:0.12}); nz({d:0.5,vol:0.3,type:'lowpass',f:600,f2:100,delay:0.2}); },
+  win(){ [523,659,784,1046].forEach((f,i)=>osc({f,d:0.25,type:'square',vol:0.08,delay:i*0.13})); },
+  turn(){ osc({f:1046,d:0.06,type:'square',vol:0.06}); osc({f:1568,d:0.09,type:'square',vol:0.06,delay:0.07}); },
+  stat(){ osc({f:880,d:0.08,type:'square',vol:0.05}); osc({f:1318,d:0.12,type:'square',vol:0.05,delay:0.07}); },
+  learn(){ [1046,1318,1568,2093].forEach((f,i)=>osc({f,d:0.2,type:'triangle',vol:0.08,delay:i*0.06})); },
+  coin(){ osc({f:988,d:0.07,type:'square',vol:0.06}); osc({f:1318,d:0.3,type:'square',vol:0.06,delay:0.07}); },
+  rest(){ osc({f:523,f2:392,d:0.4,type:'sine',vol:0.08}); },
+  ng(){ osc({f:220,d:0.15,type:'square',vol:0.05}); }
+};
+function se(k){ if(VIEW!=='host'||!k||!soundOn) return; try{ (SND[k]||(()=>{}))(); }catch(e){} }
+// バトルの1場面：出すときの音 → 当たる音（属性ごと）
+function seEvent(e){
+  if(VIEW!=='host'||!soundOn) return;
+  const cast=e.cast==='spell'?'castspell':(e.cast==='phys'?'castphys':null);
+  if(cast) se(cast);
+  setTimeout(()=>{
+    let k=e.se;
+    if((k==='hit'||k==='crit')&&e.el&&SND[e.el]){ se(e.el); if(k==='crit') setTimeout(()=>se('crit'),120); return; }
+    if(k==='hit'&&e.fx==='fx_slash') k='slash';
+    se(k);
+  },cast?220:0);
+}
+
 // BGMは曲の終わりと頭を2.5秒重ねてループ。勝ちの曲は2回目からファンファーレ（最初の6秒）をとばす
 const BGM_VOL=0.5, XF=2.5, LOOP_FROM={victory:6};
 let bgmTick=null, bgmFading=[];
@@ -714,6 +768,8 @@ const gcls=g=>'g'+GROUPS[g];
 const gname=g=>'<span class="'+gcls(g)+'">グループ'+GROUPS[g]+'</span>';
 function barHtml(v,max,col){ const p=max?Math.max(0,Math.min(100,v/max*100)):0; return '<div class="bar"><div style="width:'+p+'%;background:'+col+'"></div></div>'; }
 function hpCol(v,max){ return v<=0?'#ff5555':v/max<0.25?'#ffb347':'#3ddc84'; }
+// メッセージの数字に色：ダメージは赤、回復は緑
+function msgHtml(t){ return esc(t).replace(/(\d+)の ダメージ/g,'<span style="color:#ff5a5a">$1</span>の ダメージ').replace(/HPが (\d+) かいふく/g,'HPが <span style="color:#5ee08a">$1</span> かいふく').replace(/(こうかは ばつぐんだ！|かいしんの いちげき！！)/g,'<span style="color:#ffe066">$1</span>'); }
 function statusBox(u,me,clickable){
   const hp=u.dhp!=null?u.dhp:u.hp, dead=hp<=0, low=!dead&&hp/u.maxhp<0.25;
   const an=S.cur&&S.cur.B&&S.cur.B.anim, hit=an&&an.hits.find(h=>h.uid===u.uid);
@@ -722,7 +778,7 @@ function statusBox(u,me,clickable){
   const tags=['atk','def','spd'].map(k=>(bf[k]>0?'<span class="buf">'+STAT_JP[k]+'↑</span>':'')+(df[k]>0?'<span class="buf down">'+STAT_JP[k]+'↓</span>':'')).join('')+(u.sts&&u.sts.psn>0?'<span class="buf down" style="color:#c49bff;border-color:#c49bff">どく</span>':'')+(u.sts&&u.sts.par>0?'<span class="buf down" style="color:#ffe066;border-color:#ffe066">マヒ</span>':'')+(u.seal&&u.seal.spell>0?'<span class="buf down">じゅもん×</span>':'')+(u.seal&&u.seal.phys>0?'<span class="buf down">とくぎ×</span>':'')+(u.defend&&S.cur.B.anim?'<span class="buf" style="color:#8ac4ff;border-color:#8ac4ff">ぼうぎょ</span>':'');
   return '<div class="w st'+(hit&&hit.v<0?' hitbox':hit&&hit.v>0?' healbox':'')+'"'+(clickable?' data-tgt="'+u.uid+'"':'')+' style="position:relative;border-color:'+(clickable?'#ffe066':bc)+(me?';box-shadow:0 0 0 2px #000,0 0 0 6px #ffe066':'')+(clickable?';cursor:pointer':'')+'">'
    +(hit&&hit.miss?'<div class="num" style="top:20%;font-size:20px;color:#8ac4ff">ミス</div>':'')
-   +(hit&&hit.v?'<div class="num" style="top:20%;font-size:26px;color:'+(hit.v>0?'#7fe0a0':'#ff6b6b')+'">'+(hit.v>0?'+'+hit.v:hit.v)+'</div>':'')
+   +(hit&&hit.v?'<div class="num" style="top:20%;font-size:26px;color:'+(hit.v>0?'#5ee08a':'#ff5a5a')+'">'+(hit.v>0?'+'+hit.v:hit.v)+'</div>':'')
    +'<div style="font-size:12px" class="'+(u.ex?'y':gcls(S.cur.playing[u.side]))+'">'+GROUPS[S.cur.playing[u.side]]+(u.ex?'（借り）':'')+(me?' あなた':'')+'</div>'
    +'<div style="display:flex;align-items:center;gap:4px;color:'+(dead?'#ff5555':low?'#ffb347':'#fff')+'"><img src="'+(u.icon||imgOf(u.sp,u.st))+'" style="width:28px;height:26px;object-fit:contain;flex:none'+(dead?';opacity:.3':'')+'"><span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+esc(u.name)+'</span></div>'
    +(tags?'<div style="line-height:1.1">'+tags+'</div>':'')
@@ -736,7 +792,7 @@ function monHtml(u,size,clickable,mine){
   const hit=an&&an.hits.find(h=>h.uid===u.uid);
   let inner='<img src="'+imgOf(u.sp,u.st)+'" style="width:'+size+'px;height:'+Math.round(size*0.85)+'px">';
   if(hit&&an.fx) inner+='<img class="fx" src="mb-assets/fx/'+an.fx+'.webp" data-k="'+an.id+'">';
-  if(hit&&hit.v) inner+='<div class="num" style="color:'+(hit.v>0?'#7fe0a0':'#fff')+'">'+(hit.v>0?'+'+hit.v:-hit.v)+'</div>';
+  if(hit&&hit.v) inner+='<div class="num" style="color:'+(hit.v>0?'#5ee08a':'#ff5a5a')+'">'+(hit.v>0?'+'+hit.v:-hit.v)+'</div>';
   if(hit&&hit.miss) inner+='<div class="num" style="color:#8ac4ff;font-size:22px">ミス</div>';
   const cls='mon'+(dead?' dead':'')+(an&&an.actor===u.uid?' act':'')+(hit&&hit.v<0?' shake':'')+(hit&&hit.miss?' dodge':'')+(an&&an.dead===u.uid?' blink':'');
   return '<div class="'+cls+'"'+(clickable?' data-tgt="'+u.uid+'" style="cursor:pointer;outline:'+(clickable==='on'?'3px solid #ffe066':'none')+';border-radius:10px"':'')+'>'+inner+'<span style="font-size:14px;'+(mine?'color:#ffe066':'')+'">'+(mine?'▶':'')+esc(u.name)+'</span></div>';
@@ -815,7 +871,7 @@ function battleCore(){
   h+='<div class="field'+(B.anim&&B.anim.crit?' flash':'')+'" style="background-image:url(mb-assets/bg/bg_arena.webp)"><div class="line">'+B.sides[1].map(u=>monHtml(u,120)).join('')+'</div><div class="line">'+B.sides[0].map(u=>monHtml(u,150)).join('')+'</div></div>';
   let extra='';
   if(B.phase==='input'){ const left=Math.max(0,Math.ceil((B.deadline-Date.now())/1000)); const done=B.need.filter(id=>B.got[id]).length; extra='\n<span class="y">入力 '+done+' / '+B.need.length+' 人　のこり '+left+'秒</span>'; }
-  h+='<div class="row" style="margin-top:12px;align-items:stretch"><div class="w msg" style="flex:1">'+esc(B.msg)+extra+'</div>'+betBox()+'</div>';
+  h+='<div class="row" style="margin-top:12px;align-items:stretch"><div class="w msg" style="flex:1">'+msgHtml(B.msg)+extra+'</div>'+betBox()+'</div>';
   return h;
 }
 function hostBattle(){
@@ -965,7 +1021,7 @@ function padBattle(s){
   }
   if(S.phase==='result'){
     const won=myU?B.winner===myU.side:false; const bet=P.bets[ME];
-    return h+'<div class="w msg" style="margin-top:8px">'+esc(B.msg)+(bet?'\n賭け：'+(bet.pay?bet.pay+'枚 もどってきた！':'はずれ…'):'')+'</div>';
+    return h+'<div class="w msg" style="margin-top:8px">'+msgHtml(B.msg)+(bet?'\n賭け：'+(bet.pay?bet.pay+'枚 もどってきた！':'はずれ…'):'')+'</div>';
   }
   if(myU&&B.phase==='input'&&myU.hp>0&&B.need.includes(myU.uid)){
     const left=Math.max(0,Math.ceil((B.deadline-Date.now())/1000));
@@ -981,7 +1037,7 @@ function padBattle(s){
     h+='<div class="row" style="margin-top:8px;align-items:stretch">'+cmd+sub+'<div class="w msg" style="flex:1;min-width:200px">'+txt+'\n<span class="y" style="font-size:18px">のこり '+left+'秒</span></div></div>';
     return h;
   }
-  return h+'<div class="w msg" style="margin-top:8px">'+esc(B.msg)+'</div>';
+  return h+'<div class="w msg" style="margin-top:8px">'+msgHtml(B.msg)+'</div>';
 }
 
 // ===== 全体の描画とイベント =====
