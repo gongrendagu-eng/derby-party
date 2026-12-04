@@ -350,7 +350,9 @@ const UT = {
   ghost:    { name: 'ゴースト', cost: 70, hp: 120, spd: 56, dps: 15, range: 26, aggro: 130, uagg: 110, sm: 1.2, inc: 3, h: 50, fly: false, phase: true, nf: 0, desc: '障害物も罠もすり抜ける' },
   wolf:     { name: 'ウルフ', cost: 50, hp: 90, spd: 112, dps: 14, range: 26, aggro: 110, uagg: 260, sm: 1, inc: 2, h: 52, fly: false, nf: 1, intercept: true, desc: '【迎撃】足が速く、敵の攻撃隊に追いつく' },
   healer:   { name: 'ヒーラー', cost: 65, hp: 80, spd: 50, dps: 4, range: 24, passive: true, aggro: 0, uagg: 30, sm: 1, inc: 3, h: 54, fly: false, heal: { r: 90, hps: 9 }, nf: 1, desc: '近くの味方を回復する' },
-  bomber:   { name: 'ボム', cost: 35, hp: 55, spd: 78, dps: 0, range: 30, aggro: 140, uagg: 220, sm: 1, inc: 1, h: 46, fly: false, boom: { r: 62, ds: 150, du: 100 }, nf: 1, intercept: true, desc: '【迎撃】敵の集団に飛びこんで自爆する' }
+  bomber:   { name: 'ボム', cost: 35, hp: 55, spd: 78, dps: 0, range: 30, aggro: 140, uagg: 220, sm: 1, inc: 1, h: 46, fly: false, boom: { r: 62, ds: 150, du: 100 }, nf: 1, intercept: true, desc: '【迎撃】敵の集団に飛びこんで自爆する' },
+  // trial unit (not in the card list yet): extra damage = BAL.lancePct of a big unit's max HP per second, so it keeps up with HP growth
+  lancer:   { name: 'ランサー', cost: 110, hp: 150, spd: 50, dps: 12, range: 44, aggro: 110, uagg: 230, sm: 1, inc: 3, h: 60, fly: false, ranged: true, nf: 1, intercept: true, lance: true, desc: '【迎撃】大型（ドラゴン・オーク）に強い槍。小さい敵は苦手' }
 };
 const TOWER_ORDER = ['archer', 'cannon', 'ice', 'mage', 'wall', 'ballista', 'catapult', 'fountain', 'venom', 'flame'];
 const TRAP_ORDER = ['spike', 'shock', 'fire', 'pit', 'barrel', 'web', 'bog', 'freeze', 'curse', 'saw'];
@@ -381,6 +383,22 @@ function roleDeck(role, cards) {
   return role === 'front' ? { def: [], atk: c, cards: c } : { def: c.concat(ROLE_FIXED[role]), atk: [], cards: c };
 }
 const TUNE = { spurt: 120, spurtInc: 1, spurtCry: 1, spurtTow: 0.5, towerCap: { '1v1': 0, '2v2': 0, '4p': 0, team: 0 }, sendCap: 0, baseInc: 8, cryHp: 1800, hpGrow: 200, hpGrowTeam: 80, towerDmg: 0.8, unitDps: 1.3, uuDps: 1.0, maxTMul: 1, sendMul: 1, startGold: 250, cryMul: { '1v1': 1, '2v2': 0.55, '4p': 1.0, team: 1.6 } };
+// ---- balance switches (team mode). the defaults keep the current rules; the simulation turns them on to compare
+// mineTerr: >0 = gold mines anywhere in your land, up to floor(blocks / mineTerr) of them (and mineMax at most)
+// towerPer: >0 = the back row may own floor(blocks / towerPer) attacking towers (walls / obstacles do not count)
+// dragonCap: >0 = dragons one team may have on the field at once. bigBonus: ballista damage x this on big units
+// bigGrow: share of the time HP growth that big units get. healPct: healer also heals this share of max HP per second
+// cleanse: healer clears poison / curse / slow around it. huntHealer: skeletons and wolves go for healers first
+const BAL = { mineTerr: 0, mineMax: 6, towerPer: 0, towerMin: 0, dragonCap: 0, bigBonus: 1, bigGrow: 1, healPct: 0, cleanse: false, huntHealer: false, lancePct: 0.05, rankDmg: 0, bounty: 0, blockInc: 0, bankCap: 0, walletCap: 0, costGrow: 0, rankTerr: 0, lanceMul: 1, boomGrow: false, healFollow: false };
+// healFollow: a healer walks with the nearest friendly attacker (behind it) instead of running ahead to the crystal
+// lanceMul: lancer damage x this on big units. boomGrow: bomb blast on units grows with the same HP multiplier as the units
+// rankTerr: at time-up, each block owned adds this much to the score (crystal HP share)
+// bankCap / walletCap: >0 = the team safe / each role's wallet cannot hold more than this (extra income is lost)
+// costGrow: attackers cost more as their HP grows: cost x (1 + costGrow x (HP multiplier - 1))
+// blockInc: extra income per second for each block owned beyond the first 9
+// bounty: gold paid into the attacking team's safe per point of damage dealt to an enemy crystal
+// rankDmg: >0 = at time-up, alive teams are ranked by crystal HP share + rankDmg x (damage dealt to enemy crystals / crystal max HP)
+const BIG = { dragon: 1, orc: 1 };
 // attackers sent later have more HP (team mode grows faster: four teams pile up more towers and traps)
 const hpMult = t => 1 + t / (G && G.mode === 'team' ? TUNE.hpGrowTeam : TUNE.hpGrow);
 const CPU_CFG = [
@@ -398,6 +416,7 @@ function mineCount(p) { let n = 0; for (const s of G.structs) if (s.kind === 'mi
 function mineCost(p) { return MINE.cost + MINE.costStep * mineCount(p); }
 function costFor(p, type) { return type === 'mine' ? mineCost(p) : structCost(type); }
 function structCost(type) { return (structInfo(type) || {}).cost || 0; }
+function unitCost(type) { const c = UT[type].cost; return BAL.costGrow > 0 && G ? Math.round(c * (1 + BAL.costGrow * (hpMult(G.t) - 1))) : c; }
 function upgradeCost(s) { if (s.kind !== 'tower' || s.lvl >= 3) return 0; return Math.round(TT[s.type].cost * (s.lvl === 1 ? 0.7 : 1.0)); }
 function sellValue(s) { return Math.floor(s.spent * 0.6); }
 function towerRange(s) { return TT[s.type].range * (1 + 0.08 * (s.lvl - 1)); }
@@ -412,7 +431,7 @@ function newGame(opts) {
     rng: mulberry32(seed ^ 0x9e3779b9), t: 0, teams: [], players: [], structs: [], units: [], effects: [], msgs: [],
     occ: new Array(mp.GW * mp.GH).fill(null), bver: 1, fields: new Map(), costs: [null, null, null, null],
     nextId: 1, speed: 1, over: false, result: null, spectate: !!opts.spectate, attract: !!opts.attract,
-    elimCount: 0, item: null, nextItem: ITEM.first, noItems: opts.items === false, prep: opts.prep != null ? opts.prep : PREP, timeLimit: opts.timeLimit || TIME_LIMIT, paths: {}, human: -1
+    strat: opts.strat || null, elimCount: 0, item: null, nextItem: ITEM.first, noItems: opts.items === false, prep: opts.prep != null ? opts.prep : PREP, timeLimit: opts.timeLimit || TIME_LIMIT, paths: {}, human: -1
   };
   const nT = M.nTeams;
   G.terr = null;
@@ -471,10 +490,15 @@ function firstEnemyTeam(team, fx, fy) {
 function towMul() { return inSpurt() ? TUNE.spurtTow : 1; }
 function inSpurt() { return TUNE.spurt > 0 && G.t >= G.timeLimit - TUNE.spurt; }
 function roleP(team, role) { return G.players[team * 4 + ROLES.indexOf(role)]; }
-function teamIncome(t) { const tm = G.teams[t], f = roleP(t, 'front'), c = roleP(t, 'cmd'); return (TEAM_CFG.inc + Math.min(TUNE.sendCap, f.bonus) + mineCount(c) * MINE.inc) * (inSpurt() ? TUNE.spurtInc : 1); }
+function teamIncome(t) { const tm = G.teams[t], f = roleP(t, 'front'), c = roleP(t, 'cmd'); return (TEAM_CFG.inc + Math.min(TUNE.sendCap, f.bonus) + mineCount(c) * MINE.inc + (BAL.blockInc && G.terr ? BAL.blockInc * Math.max(0, blockCount(t) - 9) : 0)) * (inSpurt() ? TUNE.spurtInc : 1); }
 function income(p) { return (TUNE.baseInc + Math.min(TUNE.sendCap, p.bonus) + mineCount(p) * MINE.inc) * (inSpurt() ? TUNE.spurtInc : 1); }
 function towerCount(p) { let n = 0; for (const s of G.structs) if (s.kind === 'tower' && !s.dead && s.owner === p.id) n++; return n; }
 function towerCap() { return TUNE.towerCap[G.mode] || 0; }
+// territory-linked limits (team mode, when the BAL switches are on)
+const capTower = type => !!TT[type] && type !== 'wall' && type !== 'block';
+function capTowerCount(team) { let n = 0; for (const s of G.structs) if (s.kind === 'tower' && !s.dead && s.team === team && capTower(s.type)) n++; return n; }
+function teamTowerCap(team) { return BAL.towerPer > 0 && G.terr ? Math.max(BAL.towerMin, Math.floor(blockCount(team) / BAL.towerPer)) : 999; }
+function mineMax(team) { return BAL.mineTerr > 0 && G.terr ? Math.min(BAL.mineMax, Math.floor(blockCount(team) / BAL.mineTerr)) : MINE.max; }
 
 function msg(text, col) { G.msgs.push({ text, col: col || '#fff', t: G.t }); if (G.msgs.length > 6) G.msgs.shift(); }
 function fx(o) { if (G.effects.length < 260) { o.t = 0; G.effects.push(o); } }
@@ -569,9 +593,11 @@ function buildReason(p, type, cx, cy) {
   for (const t of G.teams) if (hyp(x - t.crystal.x, y - t.crystal.y) < 92) return 'crystal';
   if (p.deck && (type !== 'mine' || G.mode === 'team') && p.deck.def.indexOf(type) < 0) return 'deck';
   if (TT[type] && towerCap() && towerCount(p) >= towerCap()) return 'tcap';
+  if (capTower(type) && G.terr && BAL.towerPer > 0 && capTowerCount(p.team) >= teamTowerCap(p.team)) return 'tcap';
   if (type === 'mine') {
-    if (mineCount(p) >= MINE.max) return 'mmax';
-    if (G.terr) { if (!inCore(p.team, Math.floor(x / TERR.B), Math.floor(y / TERR.B))) return 'mcore'; }
+    if (mineCount(p) >= mineMax(p.team)) return 'mmax';
+    if (G.terr && BAL.mineTerr > 0) { /* anywhere in your own land */ }
+    else if (G.terr) { if (!inCore(p.team, Math.floor(x / TERR.B), Math.floor(y / TERR.B))) return 'mcore'; }
     else if (aheadOf(p.team, x, y) < MINE.front) return 'mfar';
   }
   if (p.gold < costFor(p, type)) return 'gold';
@@ -626,7 +652,7 @@ function damageStruct(s, dmg, u) {
   if (s.kind !== 'crystal') { const op = G.players[s.owner]; if (op && op.bDef > G.t) dmg *= 0.5; }
   else if (inSpurt()) dmg *= TUNE.spurtCry;
   s.hp -= dmg;
-  if (s.kind === 'crystal') s.lastHit = G.t;
+  if (s.kind === 'crystal') { s.lastHit = G.t; if (u && G.teams[u.team]) { const real = Math.min(dmg, Math.max(0, s.hp + dmg)); G.teams[u.team].cryDmg = (G.teams[u.team].cryDmg || 0) + real; if (BAL.bounty && G.mode === 'team') G.teams[u.team].bank += real * BAL.bounty; } }
   if (u) { const o = G.players[u.owner]; if (o) o.st.structDmg += dmg; }
   if (s.hp <= 0) destroyStruct(s, u);
 }
@@ -720,7 +746,7 @@ function applyItem(p, type, it) {
   else if (t === 'sand') { for (const u of G.units) if (!u.dead && hostileTeam(p.team, u.team)) { u.stun = Math.max(u.stun, ITEM.sand); u.stunK = 'sand'; } }
   else if (t === 'horn') {
     const hp = TM ? roleP(p.team, 'front') : p, ks = hp.deck && hp.deck.atk.length ? hp.deck.atk : UNIT_ORDER;
-    for (let i = 0; i < ITEM.horn; i++) { const k = ks[(G.rng() * ks.length) | 0]; hp.gold += UT[k].cost; if (sendUnit(hp, k)) hp.gold -= UT[k].cost; }
+    for (let i = 0; i < ITEM.horn; i++) { const k = ks[(G.rng() * ks.length) | 0], uc = unitCost(k); hp.gold += uc; if (sendUnit(hp, k)) hp.gold -= uc; }
   }
   else if (t === 'thief') {
     const vs = G.players.filter(v => hostileTeam(p.team, v.team)); let got = 0;
@@ -737,11 +763,15 @@ function sendUnit(p, type) {
   if (!G.teams[p.team].alive) return 'dead';
   if (p.deck && p.deck.atk.indexOf(type) < 0) return 'deck';
   if (G.t < G.prep) return 'prep';
-  if (p.gold < T.cost) return 'gold';
+  const cost = unitCost(type);
+  if (p.gold < cost) return 'gold';
+  if (type === 'dragon' && BAL.dragonCap > 0 && G.units.filter(u => !u.dead && u.team === p.team && u.type === 'dragon').length >= BAL.dragonCap) return 'dcap';
   const dest = targetTeamOf(p); if (dest < 0) return 'x';
-  p.gold -= T.cost; p.bonus = Math.min(TUNE.sendCap, p.bonus + T.inc); p.st.sent++;
+  p.gold -= cost; p.bonus = Math.min(TUNE.sendCap, p.bonus + T.inc); p.st.sent++;
+  p.st.sentBy = p.st.sentBy || {}; p.st.sentBy[type] = (p.st.sentBy[type] || 0) + 1;
+  if (p.st.first == null) p.st.first = G.t;
   const [sx, sy] = spawnPos(p.team), j = () => (G.rng() - 0.5) * 36;
-  const m = hpMult(G.t);
+  const m = BIG[type] ? 1 + (hpMult(G.t) - 1) * BAL.bigGrow : hpMult(G.t);
   const u = {
     id: G.nextId++, type, team: p.team, owner: p.id, x: sx + j(), y: sy + j(), hp: T.hp * m, max: T.hp * m, fly: T.fly,
     dest, tgt: null, utgt: null, chase: false, rt: G.rng() * 0.3, stun: 0, stunK: null, slowT: 0, slowF: 1, weakT: 0, poT: 0, poDps: 0, poOwner: p.id,
@@ -766,15 +796,18 @@ function lineClear(x0, y0, x1, y1) {
 function canHit(T, o) { return !o.fly || !!T.fly || !!T.ranged; }   // melee ground units cannot reach flyers
 function acquireUnitTarget(u, T) {
   const eng = T.uagg || 100, cur = u.utgt;
-  if (cur && !cur.dead && cur.hp > 0 && canHit(T, cur) && hyp(cur.x - u.x, cur.y - u.y) <= eng * 1.35) return cur;
+  if (cur && !cur.dead && cur.hp > 0 && canHit(T, cur) && hyp(cur.x - u.x, cur.y - u.y) <= eng * 1.35 && !(T.lance && !BIG[cur.type])) return cur;   // a lancer keeps looking for a big unit
   let best = null, bd = eng;
   const free = u.fly || u.phase;
   for (const o of G.units) {
     if (o.dead || o.team === u.team || !hostileTeam(u.team, o.team) || !canHit(T, o)) continue;
     if (!T.intercept && o.utgt !== u) continue;   // attackers ignore enemy units unless that unit is attacking them
-    const d = hyp(o.x - u.x, o.y - u.y);
+    const d0 = hyp(o.x - u.x, o.y - u.y);
+    if (d0 >= eng) continue;
+    // lancers go for big units first; with huntHealer, skeletons and wolves go for healers first
+    const d = d0 - (T.lance && BIG[o.type] ? 160 : 0) - (BAL.huntHealer && (u.type === 'skeleton' || u.type === 'wolf') && o.type === 'healer' ? 120 : 0);
     if (d >= bd) continue;
-    if (d > T.range + 14 && !free && !lineClear(u.x, u.y, o.x, o.y)) continue;
+    if (d0 > T.range + 14 && !free && !lineClear(u.x, u.y, o.x, o.y)) continue;
     bd = d; best = o;
   }
   return best;
@@ -814,7 +847,7 @@ function explode(u) {
   fx({ k: 'boom', x: u.x, y: u.y, r: B.r, dur: 0.4, col: '#ff7a1a' });
   fx({ k: 'burst', x: u.x, y: u.y - 8, dur: 0.5 });
   for (const s of G.structs) if (!s.dead && s.hp > 0 && s.kind !== 'trap' && hostileTeam(u.team, s.team) && hyp(s.x - u.x, s.y - u.y) - s.r < B.r) damageStruct(s, B.ds, u);
-  for (const o of G.units) if (!o.dead && o.team !== u.team && !o.fly && hyp(o.x - u.x, o.y - u.y) < B.r) dmgUnit(o, B.du, p);
+  for (const o of G.units) if (!o.dead && o.team !== u.team && !o.fly && hyp(o.x - u.x, o.y - u.y) < B.r) dmgUnit(o, B.du * (BAL.boomGrow ? u.max / T.hp : 1), p);
   u.dead = true;
 }
 function updateUnit(u, dt) {
@@ -840,7 +873,10 @@ function updateUnit(u, dt) {
   }
   if (T.heal) {
     let any = false;
-    for (const o of G.units) if (o !== u && !o.dead && o.team === u.team && o.hp < o.max && hyp(o.x - u.x, o.y - u.y) < T.heal.r) { o.hp = Math.min(o.max, o.hp + T.heal.hps * dt); any = true; }
+    for (const o of G.units) if (o !== u && !o.dead && o.team === u.team && hyp(o.x - u.x, o.y - u.y) < T.heal.r) {
+      if (BAL.cleanse && (o.poT > 0 || o.weakT > 0 || o.slowT > 0 || (o.stun > 0 && o.stunK === 'ice'))) { o.poT = 0; o.weakT = 0; o.slowT = 0; o.slowF = 1; if (o.stunK === 'ice') o.stun = 0; any = true; }
+      if (o.hp < o.max) { const h = (T.heal.hps + BAL.healPct * o.max) * dt; o.hp = Math.min(o.max, o.hp + h); any = true; if (pl) pl.st.healed = (pl.st.healed || 0) + h; }
+    }
     if (any && tick(2, dt)) fx({ k: 'plus', x: u.x, y: u.y - 30, dur: 0.6 });
   }
   if (u.tgt && (u.tgt.dead || u.tgt.hp <= 0)) u.tgt = null;
@@ -853,6 +889,12 @@ function updateUnit(u, dt) {
   }
   const weak = (u.weakT > 0 ? 0.5 : 1) * (pl && pl.bAtk > G.t ? 1.5 : 1);
   const step = T.spd * SPEEDK * (u.slowT > 0 ? u.slowF : 1) * (pl && pl.bSpd > G.t ? 1.5 : 1) * dt;
+  // ---- healer escort: stay right behind the nearest friendly attacker
+  if (T.heal && BAL.healFollow) {
+    let f = null, fd = 420;
+    for (const o of G.units) if (o !== u && !o.dead && o.team === u.team && !UT[o.type].heal && !o.cour) { const d = hyp(o.x - u.x, o.y - u.y); if (d < fd) { fd = d; f = o; } }
+    if (f) { if (fd > 34) moveStraight(u, f.x, f.y, Math.min(step * 1.15, fd - 30)); return; }
+  }
   // ---- fight an enemy unit
   if (u.utgt) {
     const o = u.utgt, d = hyp(o.x - u.x, o.y - u.y) - 8;
@@ -860,7 +902,7 @@ function updateUnit(u, dt) {
       if (Math.abs(o.x - u.x) > 0.5) u.face = o.x < u.x ? -1 : 1;
       u.atk = 0.2;
       if (T.boom) { explode(u); return; }
-      const dmg = T.dps * TUNE.uuDps * weak * dt;
+      const dmg = (T.dps * TUNE.uuDps * (T.lance && BIG[o.type] ? BAL.lanceMul : 1) + (T.lance && BIG[o.type] ? BAL.lancePct * o.max : 0)) * weak * dt;
       dmgUnit(o, dmg, pl);
       if (T.splash) {
         for (const v of G.units) if (v !== o && !v.dead && v.team !== u.team && hyp(v.x - o.x, v.y - o.y) < T.splash) dmgUnit(v, dmg * 0.5, pl);
@@ -959,14 +1001,19 @@ function updateTower(s, dt) {
     return;
   }
   s.cd -= dt; if (s.cd > 0) return;
-  const R = towerRange(s), tgt = nearestHostileUnit(s.team, s.x, s.y, R, T.ground ? 1 : 0, null, T.minRange);
+  const R = towerRange(s);
+  let tgt = null;
+  if (s.type === 'ballista' && BAL.bigBonus > 1) {   // a ballista that is strong on big units aims at them first
+    let bd = R; for (const u of G.units) if (!u.dead && u.team !== s.team && BIG[u.type]) { const d = hyp(u.x - s.x, u.y - s.y); if (d < bd) { bd = d; tgt = u; } }
+  }
+  if (!tgt) tgt = nearestHostileUnit(s.team, s.x, s.y, R, T.ground ? 1 : 0, null, T.minRange);
   if (!tgt) return;
   s.face = tgt.x < s.x ? -1 : 1;
   s.cd = T.cd; const dm = T.dmg * DMULT[lv] * TUNE.towerDmg * towMul();
   if (s.type === 'archer') {
     dmgUnit(tgt, dm, p); fx({ k: 'arrow', x: s.x, y: s.y - 28, x2: tgt.x, y2: tgt.y - 10, dur: 0.12 });
   } else if (s.type === 'ballista') {
-    dmgUnit(tgt, dm, p); fx({ k: 'arrow', x: s.x, y: s.y - 24, x2: tgt.x, y2: tgt.y - 10, dur: 0.18, thick: true });
+    dmgUnit(tgt, dm * (BIG[tgt.type] ? BAL.bigBonus : 1), p); fx({ k: 'arrow', x: s.x, y: s.y - 24, x2: tgt.x, y2: tgt.y - 10, dur: 0.18, thick: true });
   } else if (s.type === 'cannon' || s.type === 'catapult') {
     for (const u of G.units) if (!u.dead && u.team !== s.team && !u.fly) {
       const d = hyp(u.x - tgt.x, u.y - tgt.y); if (d < T.splash) dmgUnit(u, d < 8 ? dm : dm * 0.6, p);
@@ -1086,7 +1133,7 @@ function enemyPathPts(team) {
 }
 const TW_W = { archer: 4, cannon: 2.5, mage: 2.5, ice: 2, wall: 1, ballista: 2, catapult: 1.5, fountain: 1, venom: 2, flame: 1.5 };
 const TR_W = { spike: 3, shock: 2, fire: 2, pit: 2, barrel: 1.5, web: 1.5, bog: 1.5, freeze: 1.5, curse: 1, saw: 1.5 };
-const UN_W = { slime: 3, goblin: 3, gargoyle: 2, dragon: 1.2, skeleton: 2, orc: 1.8, ghost: 1.5, wolf: 2, healer: 1, bomber: 1.8 };
+const UN_W = { slime: 3, goblin: 3, gargoyle: 2, dragon: 1.2, skeleton: 2, orc: 1.8, ghost: 1.5, wolf: 2, healer: 1, bomber: 1.8, lancer: 1.5 };
 function wpickIn(w, list) { const f = {}; let any = false; for (const k in w) if (!list || list.indexOf(k) >= 0) { f[k] = w[k]; any = true; } return any ? wpick(f) : null; }
 function wpick(w) {
   let tot = 0; for (const k in w) tot += w[k];
@@ -1099,7 +1146,7 @@ function pickCell(p, type) {
   const mine = G.structs.filter(s => s.owner === p.id && !s.dead);
   let best = null, bs = -1e9;
   let blocks = null;
-  if (G.terr) { blocks = []; const T = G.terr; for (let i = 0; i < T.own.length; i++) if (T.own[i] === p.team && (!isMine || inCore(p.team, i % T.BW, (i / T.BW) | 0))) blocks.push(i); if (!blocks.length) return null; }
+  if (G.terr) { blocks = []; const T = G.terr; for (let i = 0; i < T.own.length; i++) if (T.own[i] === p.team && (!isMine || BAL.mineTerr > 0 || inCore(p.team, i % T.BW, (i / T.BW) | 0))) blocks.push(i); if (!blocks.length) return null; }
   for (let k = 0; k < 90; k++) {
     let cx, cy;
     if (blocks) { const b = blocks[(G.rng() * blocks.length) | 0], n = TERR.B / CELL; cx = (b % G.terr.BW) * n + ((G.rng() * n) | 0); cy = ((b / G.terr.BW) | 0) * n + ((G.rng() * n) | 0); }
@@ -1242,17 +1289,22 @@ function cpuTeam(p, dt) {
   c.timer -= dt; if (c.timer > 0) return;
   c.timer = cfg.interval * (0.8 + G.rng() * 0.4);
   const mineOf = (q, kind) => G.structs.filter(s => s.owner === q.id && !s.dead && s.kind === kind);
+  const S = (G.strat && G.strat[p.team]) || {};   // simulation only: how a (human-like) team plays
   if (p.role === 'front') {
-    if (G.t < G.prep) return;
+    if (G.t < G.prep || (S.hold && G.t < S.hold)) return;
+    if (S.only && UT[S.only] && p.deck.atk.indexOf(S.only) >= 0) {   // spam one unit: save up for it, send something else only when it is capped
+      if (p.gold < unitCost(S.only)) return;
+      if (sendUnit(p, S.only) !== 'dcap') { if (S.pair && p.gold >= unitCost(S.pair)) sendUnit(p, S.pair); return; }
+    }
     if (G.rng() < Math.min(1, cfg.sendP * (p.gold > 220 ? 2.5 : 1.3))) {
       for (let tries = 0; tries < 3; tries++) {
         const type = wpickIn(UN_W, p.deck.atk); if (!type) break;
-        if (p.gold < UT[type].cost) continue;
+        if (p.gold < unitCost(type)) continue;
         if (!sendUnit(p, type)) break;
       }
     }
   } else if (p.role === 'back') {
-    const tw = mineOf(p, 'tower'), wantT = Math.min(cfg.maxT + 4, 3 + Math.floor(G.t / (cfg.grow * 0.8)));
+    const tw = mineOf(p, 'tower'), wantT = Math.min(cfg.maxT + 4 + (S.backExtra || 0), 3 + (S.backExtra || 0) + Math.floor(G.t / (cfg.grow * 0.8)));
     let acts = 0;
     while (acts < 2 && tw.length < wantT) {
       const type = wpickIn(TW_W, p.deck.def); if (!type || p.gold < structCost(type)) break;
@@ -1265,7 +1317,8 @@ function cpuTeam(p, dt) {
     }
   } else if (p.role === 'eng') {
     const tr = mineOf(p, 'trap'), walls = mineOf(p, 'tower');
-    if (G.terr && tr.length >= 2 && G.rng() < 0.45 && cpuClaim(p, cfg)) return;
+    const capped = G.terr && BAL.towerPer > 0 && capTowerCount(p.team) >= teamTowerCap(p.team) || G.terr && BAL.mineTerr > 0 && mineCount(roleP(p.team, 'cmd')) >= mineMax(p.team);
+    if (G.terr && tr.length >= 2 && G.rng() < (S.claimP != null ? S.claimP : capped ? 0.8 : 0.45) && cpuClaim(p, cfg)) return;
     if (tr.length < 3 + Math.floor(G.t / 35) && G.rng() < 0.6) {
       const type = wpickIn(TR_W, p.deck.def);
       if (type && p.gold >= structCost(type)) { const cell = pickCell(p, type); if (cell) buildStruct(p, type, cell[0], cell[1]); }
@@ -1290,17 +1343,19 @@ function cpuTeam(p, dt) {
     if (itm && c.goItem === itm.id && !sendCourier(p)) c.goItem = null;
     // gold mine
     const backTw = mineOf(roleP(p.team, 'back'), 'tower').length;
-    if (!c.saveMine && mineCount(p) < MINE.max && backTw >= 3 && G.t >= G.prep && G.rng() < cfg.mineP * 2) c.saveMine = G.t;
+    if (!c.saveMine && mineCount(p) < mineMax(p.team) && backTw >= 3 && G.t >= G.prep && G.rng() < (S.mineP != null ? S.mineP : cfg.mineP * 2)) c.saveMine = G.t;
     if (c.saveMine) {
-      if (mineCount(p) >= MINE.max || G.t - c.saveMine > 25) c.saveMine = false;
+      if (mineCount(p) >= mineMax(p.team) || G.t - c.saveMine > 25) c.saveMine = false;
       else if (p.gold >= mineCost(p)) { const cell = pickCell(p, 'mine'); if (cell) buildStruct(p, 'mine', cell[0], cell[1]); c.saveMine = false; }
       if (c.saveMine) return;
     }
     // hand out the safe: whoever is furthest below what they want
-    const want = { front: 220, back: 200, eng: G.terr ? 160 : 110 };
+    let want = { front: 220, back: 200, eng: G.terr ? 160 : 110 };
+    if (G.terr && BAL.towerPer > 0 && capTowerCount(p.team) >= teamTowerCap(p.team)) { want.back = 90; want.eng += 120; }   // towers capped: spend on land instead
+    if (S.want) want = Object.assign({}, want, S.hold && G.t < S.hold ? S.want : (S.wantAfter || S.want));
     for (let k = 0; k < 3 && tm.bank >= 10; k++) {
       let best = null, bs = -1e9;
-      for (const r of ['front', 'back', 'eng']) { const q = roleP(p.team, r), sc = (want[r] - q.gold) / want[r] + G.rng() * 0.2; if (sc > bs) { bs = sc; best = r; } }
+      for (const r of ['front', 'back', 'eng']) { const q = roleP(p.team, r), sc = want[r] > 0 ? (want[r] - q.gold) / want[r] + G.rng() * 0.2 : -9; if (sc > bs) { bs = sc; best = r; } }
       if (bs < 0) break;
       giveGold(p, best, tm.bank >= 100 ? 50 : 10);
     }
@@ -1318,7 +1373,8 @@ function checkEnd() {
   G.over = true;
   const teamDmg = t => G.players.filter(p => p.team === t.id).reduce((a, p) => a + p.st.dmg, 0);
   const frac = t => Math.max(0, t.crystal.hp) / t.crystal.max;
-  const alv = alive.slice().sort((a, b) => (frac(b) - frac(a)) || (teamDmg(b) - teamDmg(a)));
+  const score = t => frac(t) + BAL.rankDmg * (t.cryDmg || 0) / t.crystal.max + (BAL.rankTerr && G.terr ? BAL.rankTerr * blockCount(t.id) : 0);
+  const alv = alive.slice().sort((a, b) => (score(b) - score(a)) || (teamDmg(b) - teamDmg(a)));
   const dead = G.teams.filter(t => !t.alive).sort((a, b) => b.elimOrder - a.elimOrder);
   const ranks = alv.concat(dead).map((t, i) => ({ team: t.id, rank: i + 1, alive: t.alive, hp: Math.max(0, t.crystal.hp), frac: Math.max(0, t.crystal.hp) / t.crystal.max }));
   let tie = false;
@@ -1331,7 +1387,11 @@ function stepGame(dt) {
   G.t += dt;
   if (TUNE.spurt > 0 && G.t >= G.timeLimit - TUNE.spurt && G.t - dt < G.timeLimit - TUNE.spurt) msg('🔥ラストスパート！タワーの攻撃力が半分に！', '#ff8a3c');
   if (G.mode === 'team') {
-    for (const t of G.teams) if (t.alive) t.bank += teamIncome(t.id) * dt;
+    for (const t of G.teams) if (t.alive) {
+      t.bank += teamIncome(t.id) * dt;
+      if (BAL.bankCap > 0 && t.bank > BAL.bankCap) { t.lost = (t.lost || 0) + t.bank - BAL.bankCap; t.bank = BAL.bankCap; }
+      if (BAL.walletCap > 0) for (const r of ['front', 'back', 'eng']) { const q = roleP(t.id, r); if (q.gold > BAL.walletCap) { t.lost = (t.lost || 0) + q.gold - BAL.walletCap; q.gold = BAL.walletCap; } }
+    }
     for (const p of G.players) if (!p.human) cpuTeam(p, dt);
   } else for (const p of G.players) {
     if (G.teams[p.team].alive) p.gold += income(p) * dt;
@@ -1357,7 +1417,7 @@ function runGame(opts, maxSec) {
   return G;
 }
 
-const SIM = { ROLES, ROLE_NAMES, TEAM_CFG, COURIER, ROLE_POOL, ROLE_FIXED, ROLE_DEFAULT, roleDeckOK, roleDeck, roleP, teamIncome, giveGold, setTarget, sendCourier, structInfo, costFor, firstEnemyTeam, inSpurt, towerRange, aheadOf, TEAM_COLORS, TEAM_NAMES, ITEMS, cellOf, towerCount, ITEM, ITEMS, ITEM_ORDER, DECK_PRESETS, airOK, deckOK, MINE, mineCount, mineCost, TUNE, newGame, stepGame, runGame, buildStruct, upgradeStruct, sellStruct, sendUnit, buildReason, getG: () => G, TT, TRAPS, UT, TOWER_ORDER, TRAP_ORDER, UNIT_ORDER, MAPS, MAP_ORDER, MODES, CELL, STEP, PREP, TIME_LIMIT, CRY_HP, hpMult, income, TERR, SPOT_RULES, SPOT_RULE_NAMES, spotsOf, crystalSpots, blockCenter, claimReason, claimBlock, claimCost, blockCount, inCore, upgradeCost, sellValue, structCost, targetTeamOf, enemyPathPts, genMap, layout };
+const SIM = { unitCost, BAL, BIG, capTowerCount, teamTowerCap, mineMax, ROLES, ROLE_NAMES, TEAM_CFG, COURIER, ROLE_POOL, ROLE_FIXED, ROLE_DEFAULT, roleDeckOK, roleDeck, roleP, teamIncome, giveGold, setTarget, sendCourier, structInfo, costFor, firstEnemyTeam, inSpurt, towerRange, aheadOf, TEAM_COLORS, TEAM_NAMES, ITEMS, cellOf, towerCount, ITEM, ITEMS, ITEM_ORDER, DECK_PRESETS, airOK, deckOK, MINE, mineCount, mineCost, TUNE, newGame, stepGame, runGame, buildStruct, upgradeStruct, sellStruct, sendUnit, buildReason, getG: () => G, TT, TRAPS, UT, TOWER_ORDER, TRAP_ORDER, UNIT_ORDER, MAPS, MAP_ORDER, MODES, CELL, STEP, PREP, TIME_LIMIT, CRY_HP, hpMult, income, TERR, SPOT_RULES, SPOT_RULE_NAMES, spotsOf, crystalSpots, blockCenter, claimReason, claimBlock, claimCost, blockCount, inCore, upgradeCost, sellValue, structCost, targetTeamOf, enemyPathPts, genMap, layout };
 
 root.TBSIM = SIM;
 if (typeof module !== 'undefined' && module.exports) module.exports = SIM;
