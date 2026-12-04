@@ -902,12 +902,23 @@ const SIM={
   TAP:0.22, TAP_ON:0.15,   // 追う・控えるは連打:1回で強さ+0.22。強いほど早く弱まる(1秒に1回で約0.25、2回で0.6、3回で最大)
   decay:(lv,dt)=>{ const m=Math.abs(lv); return lv-Math.sign(lv)*Math.min(m,(m*0.6+0.08)*dt); },
   WHIP_SPD:0.011, WHIP_DRAIN:0.42, WHIP_T:0.7,
-  CORNER:0.03, FINAL:500
+  CORNER:0.03, FINAL:400,
+  // スタート:反応が早いほど得(段階式)。full秒までは満点、zero秒で得なし。good秒までを「好スタート」と表示
+  START:{full:0.1,zero:0.55,bonus:2.5,good:0.35,ok:0.6,early:0.7,lag0:0.05,lagK:0.6},   // 出る時刻=lag0+lagK×反応(反応の差を少しやわらげる)
+  // 序盤のダッシュ:追う(連打)で位置を取りにいくときの伸び。出遅れても取り返せる(そのぶんスタミナを使う)
+  DASH:{nige:0.05,senko:0.03,sashi:0.01,oikomi:0.01},
+  // 直線:追う・ムチのときの伸び。脚質の分(コースの瞬発力をかける)+残りスタミナの分(30を超えた分が返ってくる)
+  KICK:{nige:0,senko:0.024,sashi:0.04,oikomi:0.055}, RES:0.03, RES_LO:30, RES_SPAN:40
 };
+// コースの直線の長さ(m)= 仕掛けどころ。短いほど前が残り、長いほど差しが届く
+const finOf=ck=>Math.max(300,Math.min(660,((COURSES[ck]||COURSES.kyoshitsu).sw)));
+// スタートの反応(秒)→ 得(m/s)
+const startGain=r=>{ const T=SIM.START; if(r==null||r<0) return 0; return T.bonus*Math.max(0,Math.min(1,(T.zero-r)/(T.zero-T.full))); };
 const clamp=(v,a,b)=>v<a?a:v>b?b:v;
 
 function createRace(spec){
   const D=spec.D, V0=spec.V0, corner=spec.corner||(()=>false), N=spec.horses.length, rnd=spec.rnd||Math.random;
+  const FIN=spec.fin||SIM.FINAL, CK=spec.kick||1;   // 直線の長さ・コースの瞬発力
   const H=spec.horses.map((h,i)=>({
     i,no:h.no,h,style:h.style,
     x:0,v:0,l:(i/(Math.max(1,N-1))),lt:Math.round(i/(Math.max(1,N-1))*SIM.LANES)/SIM.LANES,
@@ -919,7 +930,7 @@ function createRace(spec){
     rv:{rt:null,zone:0,zoneT:0,draft:0,kak:0,spurtAt:null,bumps:0,whips:0,moodSum:0,moodN:0,endSt:null,early:0},
     chg:[],steady:0,blockT:0,bumpCD:0,toggleCD:0
   }));
-  const R={D,V0,N,H,t:0,started:false,finN:0,events:[],lastSay:{}};
+  const R={D,V0,N,H,FIN,CK,t:0,started:false,finN:0,events:[],lastSay:{}};
   const ev=(h,text,mood)=>{ h.ev.push({t:R.t,text,mood:mood||0}); if(h.ev.length>6) h.ev.shift(); };
   const say=(key,text,gap)=>{ const t0=R.lastSay[key]||-99; if(R.t-t0<(gap||6)) return; R.lastSay[key]=R.t; R.events.push(text); if(R.events.length>30) R.events.shift(); };
 
@@ -934,7 +945,7 @@ function createRace(spec){
     if(inp.rt!=null&&h.rt==null&&R.started&&h.go==null) h.rt=inp.rt;
   };
   R.setLane=(i,ln)=>R.input(i,{ln});
-  function phase(h){ const rem=D-h.x; return h.x<D*0.22?'early':rem<=SIM.FINAL?'final':'mid'; }
+  function phase(h){ const rem=D-h.x; return h.x<D*0.22?'early':rem<=FIN?'final':'mid'; }
   function whipTaps(h,n){
     const ph=phase(h), rate=h.wq.filter(t=>R.t-t<1).length;
     for(let k=0;k<n;k++){
@@ -961,9 +972,9 @@ function createRace(spec){
     const el=R.t-R.t0;
     // スタート:反応がない馬は1.5秒で自動で出る(出遅れ)
     H.forEach(h=>{ if(h.go!=null) return;
-      if(h.rt!=null){ const r=h.rt, ts=r<0?0.9:Math.min(1.2,r); if(el<ts) return; h.go=ts; h.rv.rt=r; const late=Math.min(1.5,el-ts);
-        h.v=Math.min(V0*0.9,SIM.ACC*late); h.x=0.5*SIM.ACC*late*late;
-        if(r>=0&&r<=0.3){ h.v+=6; h.x+=6*late; note(h,'好スタート!','up'); addMood(h,4); } else if(r<0){ note(h,'あわてて出遅れた','down'); addMood(h,-5); } else if(r>0.7) note(h,'出遅れた','down'); }
+      if(h.rt!=null){ const T=SIM.START, r=h.rt, ts=r<0?T.early:Math.min(1.2,T.lag0+T.lagK*r); if(el<ts) return; h.go=ts; h.rv.rt=r; const late=Math.min(1.5,el-ts), gn=startGain(r);
+        h.v=Math.min(V0*0.9,SIM.ACC*late)+gn; h.x=0.5*SIM.ACC*late*late+gn*late;
+        if(r>=0&&r<=T.good){ note(h,'好スタート!','up'); addMood(h,r<=0.2?4:2); } else if(r<0){ note(h,'あわてて出遅れた','down'); addMood(h,-3); } else if(r>T.ok) note(h,'出遅れた','down'); }
       else if(el>1.6){ h.rt=1.6; h.go=1.2; h.rv.rt=null; h.v=SIM.ACC*0.4; note(h,'出遅れた','down'); } });
     // 並び(前から)
     const ord=H.slice().sort((a,b)=>b.x-a.x), rank=new Map(ord.map((h,k)=>[h,k])), lead=ord[0];
@@ -985,9 +996,11 @@ function createRace(spec){
       // ---- 速さの目標 ----
       let act=mix(SIM.ACT);
       if(wr>0) act=Math.max(act,1.0)+SIM.WHIP_SPD*wr;
+      if(ph==='early'&&h.lv>0) act+=SIM.DASH[h.style]*pw;
       if(ph==='final'&&(h.a==='push'||wr>0)){
         act+=0.0035*(h.h.kick-7);
-        if(h.st>15) act+=({nige:0,senko:0.016,sashi:0.028,oikomi:0.038})[h.style];
+        act+=SIM.KICK[h.style]*CK;                                                        // 脚質の伸び(コースの瞬発力)
+        act+=SIM.RES*clamp((h.st-SIM.RES_LO)/SIM.RES_SPAN,0,1);                           // ためたスタミナが伸びに変わる
       }
             const moodF=0.995+0.01*h.m/100, kakF=1+h.k*0.0005;
       const fat=h.st<=0?0.89:h.st<20?0.94+0.06*h.st/20:1;
@@ -1040,7 +1053,7 @@ function createRace(spec){
       if(draft&&!block) h.rv.draft+=dt;
       if(h.k>50) h.rv.kak+=dt;
       if(ph==='final'&&h.rv.spurtAt==null&&(h.a==='push'||wr>0)) h.rv.spurtAt=Math.round(rem/10)*10;
-      if(h.rv.spurtAt==null&&ph==='mid'&&rem<SIM.FINAL+300&&wr>0) h.rv.early=1;
+      if(h.rv.spurtAt==null&&ph==='mid'&&rem<FIN+300&&wr>0) h.rv.early=1;
       h.rv.moodSum+=h.m*dt; h.rv.moodN+=dt;
       if(h.k>70) say('kak'+h.no,`${h.no}番、掛かり気味か`,12);
       if(h.st<=0) say('bate'+h.no,`${h.no}番、苦しくなった`,20);
@@ -1059,8 +1072,9 @@ function createRace(spec){
 function cpuThink(R,i,mem){
   const h=R.H[i], D=R.D, rem=D-h.x, N=R.N, sty=STY[h.style];
   mem.t=(mem.t||0); if(R.t-mem.t<0.3) return null; mem.t=R.t;
-  if(mem.spurt==null) mem.spurt=sty.spurt+((Math.random()*2-1)*70);
-  if(mem.whipAt==null) mem.whipAt=({nige:250,senko:270,sashi:400,oikomi:460})[h.style]+Math.random()*80;
+  const fk=(R.FIN||500)/500;   // 直線の長さに合わせる
+  if(mem.spurt==null) mem.spurt=(sty.spurt+((Math.random()*2-1)*70))*fk;
+  if(mem.whipAt==null) mem.whipAt=(({nige:250,senko:270,sashi:400,oikomi:460})[h.style]+Math.random()*80)*fk;
   if(mem.rate==null) mem.rate=({nige:1.5,senko:1.7,sashi:2.3,oikomi:2.8})[h.style]+Math.random()*0.8;
   const ord=R.H.slice().sort((a,b)=>b.x-a.x), f=N>1?ord.indexOf(h)/(N-1):0;
   const out={};
@@ -1274,7 +1288,7 @@ function closeBet(){
   if(M.ph!=='paddock') return;
   paint($('#cv'),gateRun());   // コースの形を確定させる(コーナーの判定に使う)
   const D=M.D, sec=D===1200?55:D===2000?85:70;
-  M.R=createRace({D,V0:D/(sec-2.5),horses:M.hs,corner:x=>{ try{ const l=segOf(toS(x)); return l==='c12'||l==='c34'; }catch(e){ return false; } }});
+  M.R=createRace({D,V0:D/(sec-2.5),horses:M.hs,fin:finOf(M.ck),kick:(COURSES[M.ck]||{}).kick||1,corner:x=>{ try{ const l=segOf(toS(x)); return l==='c12'||l==='c34'; }catch(e){ return false; } }});
   M.ph='gate'; M.gateAt=now()+6000+Math.random()*1800; M.dl=M.gateAt; say('各馬ゲートに入りました');
   members().forEach(writeMe); setPhase();
 }
@@ -1351,10 +1365,11 @@ function writeMe(sid){
 }
 function review(h){
   const v=h.rv, zone=v.zoneT?v.zone/v.zoneT:0, mood=v.moodN?v.moodSum/v.moodN:50;
-  let sc=(v.rt!=null&&v.rt>=0&&v.rt<=0.3?20:v.rt!=null&&v.rt>=0&&v.rt<=0.55?13:5)+zone*25+Math.min(10,v.draft/2)+Math.max(0,15-v.kak*1.5)+mood/100*20+(v.endSt==null?0:v.endSt<=10?10:v.endSt<=25?6:2)-v.bumps*3;
+  const SG=SIM.START.good, SO=SIM.START.ok;
+  let sc=(v.rt!=null&&v.rt>=0&&v.rt<=SG?20:v.rt!=null&&v.rt>=0&&v.rt<=SO?13:5)+zone*25+Math.min(10,v.draft/2)+Math.max(0,15-v.kak*1.5)+mood/100*20+(v.endSt==null?0:v.endSt<=10?10:v.endSt<=25?6:2)-v.bumps*3;
   const grade=sc>=80?'S':sc>=66?'A':sc>=52?'B':sc>=38?'C':'D';
   const L=[];
-  L.push(['スタート',v.rt==null?'反応なし':v.rt<0?'早すぎ':v.rt.toFixed(2)+'秒',v.rt!=null&&v.rt>=0&&v.rt<=0.3?1:v.rt!=null&&v.rt>=0&&v.rt<=0.55?0:-1,v.rt!=null&&v.rt>=0&&v.rt<=0.3?'好スタート':v.rt==null||v.rt<0||v.rt>0.55?'出遅れた':'ふつう']);
+  L.push(['スタート',v.rt==null?'反応なし':v.rt<0?'早すぎ':v.rt.toFixed(2)+'秒',v.rt!=null&&v.rt>=0&&v.rt<=SG?1:v.rt!=null&&v.rt>=0&&v.rt<=SO?0:-1,v.rt!=null&&v.rt>=0&&v.rt<=SG?'好スタート':v.rt==null||v.rt<0||v.rt>SO?'出遅れた':'ふつう']);
   L.push(['位置取り',Math.round(zone*100)+'%',zone>=0.6?1:zone>=0.35?0:-1,zone>=0.6?`${STY[h.style].n}の得意な位置を守れた`:'得意な位置にいる時間が短かった']);
   L.push(['風よけ',Math.round(v.draft)+'秒',v.draft>=10?1:0,v.draft>=10?'スタミナを温存できた':'前の馬の後ろに入るとスタミナが減りにくい']);
   L.push(['掛かり',Math.round(v.kak)+'秒',v.kak<=3?1:v.kak<=8?0:-1,v.kak<=3?'落ち着いて走れた':'掛かった。早めに控えると落ち着く']);
@@ -1428,7 +1443,7 @@ async function padMain(){
     if(P.st&&v.r===P.st.r&&P.goalR!==v.r&&v.h.some(h=>h[6]===1)){ P.goalR=v.r; sfx.goal(); }
     if(v.c&&!S.cam) S.cam={}; if(v.g&&!S.gate.open){ S.gate={open:true}; sfx.gate(); }
     S.sayLog=v.say||[]; });
-  const loop=()=>{ requestAnimationFrame(loop); const cv=$('#cv'); if(!cv) return; padDyn(); paint(cv,padRun()); };
+  const loop=()=>{ requestAnimationFrame(loop); gateLocalTick(); const cv=$('#cv'); if(!cv) return; padDyn(); paint(cv,padRun()); };
   requestAnimationFrame(loop);
   setInterval(()=>{ padRender(); sendIn(); },250);
 }
@@ -1441,10 +1456,22 @@ function herePresence(){ const on=inThis()&&P.live;
 const meNow=()=>P.me&&P.st&&P.me.r===P.st.r?P.me:{};
 const leftP=()=>P.st?Math.max(0,Math.ceil(P.st.left-(now()-P.stAt)/1000)):0;
 const availP=()=>Math.max(0,myBal()-(meNow().rsv||0));
+// ゲートが開く瞬間を、iPadの中の時計で毎コマ見る(通信や画面の更新を待たない)。ボタン・ゲートの絵・音を同時に出す
+function gateLocalTick(){
+  const st=P.st; if(!st||st.ph!=='gate'&&st.ph!=='race') return;
+  if(st.ph==='gate'&&st.gateAt) P.gateLocal=st.gateAt+(P.off||0);
+  const g=P.gateLocal; if(g==null||now()<g) return;
+  if(!S.gate.open){ S.gate={open:true}; sfx.gate(); }
+  if(!P.gateBtn){ P.gateBtn=1; startBtn(); }
+}
+function startBtn(){ const sb=$('#startb'); if(!sb||sb.hidden) return; const open=P.gateLocal!=null&&now()>=P.gateLocal;
+  sb.classList.toggle('go',open&&P.inp.rt==null);
+  if(open&&P.inp.rt==null) sb.firstChild.textContent='スタート!タップ!'; }
 function onSt(){
   const st=P.st; if(!st||!st.hs) return;
-  if(S.race!==st.r||S.horses.length!==st.hs.length){ setRaceScene(st.r,st.hs,st.ck,st.rh,st.D); P.f=null; P.inp={pt:0,ht:0,w:0,ln:null,rt:null}; P.lv=0; P.tapAt=null; P.note=null; P.sel=null; P.cam='lead'; P.sentJ=''; P.gateLocal=null; P.camKey=''; }
+  if(S.race!==st.r||S.horses.length!==st.hs.length){ setRaceScene(st.r,st.hs,st.ck,st.rh,st.D); P.f=null; P.inp={pt:0,ht:0,w:0,ln:null,rt:null}; P.lv=0; P.tapAt=null; P.note=null; P.sel=null; P.cam='lead'; P.sentJ=''; P.gateLocal=null; P.gateBtn=0; P.camKey=''; }
 }
+const finP=()=>finOf(P.st&&P.st.ck);   // このレースの直線の長さ(仕掛けどころ)
 function padRun(){
   const f=P.f, st=P.st; if(!f||!st||f.r!==st.r||f.h.length!==S.horses.length) return gateRun();
   return f.h.map(h=>({x:h[0]/10,lane:h[1]/100,fin:(h[5]&64)?1:null,place:h[6]||0,state:(h[5]&32)?'spurt':'',post:1}));
@@ -1499,10 +1526,11 @@ function buildMode(mode){
     bindHead(); P.betKey=''; return; }
   if(mode==='padJ'){
     const h=hs[role], sty=STY[h.style];
-    const plan={nige:[['スタート','ゲートが開いた瞬間にタップ。出遅れると苦しい'],['序盤','「追う」を連打して先頭へ。先頭に立ったら手をはなす(馬なり)'],['中盤','内ラチ沿いで、掛かったら「控える」'],['直線','残り500mから「追う」、ムチで粘る']],
-      senko:[['スタート','しっかり出て前の位置へ'],['序盤','「追う」を軽く連打して2〜4番手'],['中盤','前の馬の後ろで風よけ。内に閉じこめられないように'],['直線','残り500mから「追う」、前が開いたらムチ']],
-      sashi:[['スタート','ふつうに出ればOK。あわてない'],['序盤〜中盤','「控える」を連打するか、手をはなして中団のうしろ。風よけを探す'],['4コーナー','外へ出して前を開ける'],['直線','残り500mから「追う」、ムチ連打で差す']],
-      oikomi:[['スタート','ゆっくりでOK'],['序盤〜中盤','「控える」で最後方。スタミナをためる'],['4コーナー','早めに外へ。前が壁だと届かない'],['直線','残り500mから「追う」とムチで一気に']]}[h.style];
+    const FN=finP();
+    const plan={nige:[['スタート','ゲートが開いた瞬間にタップ。出遅れると苦しい'],['序盤','「追う」を連打して先頭へ。先頭に立ったら手をはなす(馬なり)'],['中盤','内ラチ沿いで、掛かったら「控える」'],['直線',`残り${FN}mから「追う」、ムチで粘る`]],
+      senko:[['スタート','しっかり出て前の位置へ'],['序盤','「追う」を軽く連打して2〜4番手'],['中盤','前の馬の後ろで風よけ。内に閉じこめられないように'],['直線',`残り${FN}mから「追う」、前が開いたらムチ`]],
+      sashi:[['スタート','ふつうに出ればOK。あわてない'],['序盤〜中盤','「控える」を連打するか、手をはなして中団のうしろ。風よけを探す'],['4コーナー','外へ出して前を開ける'],['直線',`残り${FN}mから「追う」、ムチ連打で差す`]],
+      oikomi:[['スタート','ゆっくりでOK'],['序盤〜中盤','「控える」で最後方。ためたスタミナが直線の伸びになる'],['4コーナー','早めに外へ。前が壁だと届かない'],['直線',`残り${FN}mから「追う」とムチで一気に`]]}[h.style];
     app.innerHTML=`<div class="pfull">${headHtml(false)}<div class="pbar"><b>パドック</b><span id="rInfo"></span><span class="sp"></span><span>スタートまで <b class="cd" id="cd"></b></span></div>
       <div class="pjp"><div class="pc"><div class="you">あなたは ${h.no}番 の騎手です</div><div class="hn">${noTag(h.no)}<span>${esc(h.name)}</span></div>
           <div class="chips"><span class="chipx">脚質:${sty.n}</span><span class="chipx">気性:${TEMPER(h.temper)}</span><span class="chipx">調子:${COND(h.mood0)}</span></div>
@@ -1510,7 +1538,7 @@ function buildMode(mode){
           <p class="note">能力の合計はどの馬もほぼ同じです。馬の個性に合わせて乗れば、どの馬でも勝てます。</p>
           <div class="pop"><div><small>いまの人気</small><b id="pRank"></b><span id="pOdds"></span></div><div><small>あなたの馬に賭けられたメダル</small><b id="pPool"></b><span id="pFee"></span></div></div></div>
         <div class="pc"><b>${sty.n}のおすすめの乗り方</b><div class="plan">${plan.map(([a,b])=>`<div><em>${a}</em><span>${b}</span></div>`).join('')}</div>
-          <b>操作</b><p class="note">「追う」「控える」は連打です。速く連打するほど強く効き、手をはなすと馬なり(そのままの速さ)にもどります。ムチも連打で、直線(残り500m)から使います。スピードのゲージの黄色い線は、いちばん速い馬の速さです。</p>
+          <b>操作</b><p class="note">「追う」「控える」は連打です。速く連打するほど強く効き、手をはなすと馬なり(そのままの速さ)にもどります。ムチも連打で、直線(このコースは残り${FN}m)から使います。直線が長いコースほど差し・追込が届き、短いコースは逃げ・先行が残ります。スピードのゲージの黄色い線は、いちばん速い馬の速さです。</p>
           <b>馬の機嫌</b><p class="note">機嫌がいいとスタミナが減りにくく、悪いと早くばてます。<br>よくなる:得意な位置を走る・場面に合った指示を続ける(息が合う)・風よけ<br>悪くなる:早い時期のムチ・ムチの叩きすぎ・指示をころころ変える・ほかの馬にぶつかる・前が壁なのに追う・掛かる</p></div></div></div>`;
     return; }
   if(mode==='raceJ'){
@@ -1539,7 +1567,7 @@ function buildMode(mode){
     $('#bIn').addEventListener('pointerdown',e=>{ e.preventDefault(); mv(-1); }); $('#bOut').addEventListener('pointerdown',e=>{ e.preventDefault(); mv(1); });
     let sy=null; const sc=$('.jscr'); sc.addEventListener('pointerdown',e=>{ sy=e.clientY; }); sc.addEventListener('pointerup',e=>{ if(sy==null) return; const d=e.clientY-sy; sy=null; if(Math.abs(d)>40) mv(d<0?-1:1); });
     $('#startb').addEventListener('pointerdown',e=>{ e.preventDefault(); if(P.inp.rt!=null) return; const st=P.st; if(!st||!st.gateAt&&st.ph==='gate') return;
-      const g=P.gateLocal; if(g==null) return; P.inp.rt=+((now()-g)/1000).toFixed(3); if(P.inp.rt<0) P.inp.rt=-1; (P.inp.rt>=0&&P.inp.rt<=0.3?sfx.goodStart:P.inp.rt<0||P.inp.rt>0.7?sfx.badStart:sfx.tap)(); sendIn(true); });
+      const g=P.gateLocal; if(g==null) return; P.inp.rt=+((now()-g)/1000).toFixed(3); if(P.inp.rt<0) P.inp.rt=-1; (P.inp.rt>=0&&P.inp.rt<=SIM.START.good?sfx.goodStart:P.inp.rt<0||P.inp.rt>SIM.START.ok?sfx.badStart:sfx.tap)(); startBtn(); sendIn(true); });
     S.panel=false; S.follow=role; S.glow=new Set([h.no]); return; }
   if(mode==='raceS'){
     app.innerHTML=`<div class="pfull race"><div class="sscr"><canvas id="cv"></canvas>
@@ -1610,7 +1638,7 @@ function padDyn(){
   const sb=$('#startb'), gateT=P.gateLocal, open=gateT!=null&&t>=gateT, racing=st.ph==='race'||(ok&&f.g);
   if(sb){ const show=(st.ph==='gate'||(st.ph==='race'&&P.inp.rt==null&&t-(gateT||t)<1600));
     sb.hidden=!show||P.inp.rt!=null&&open&&t-gateT>900;
-    if(show){ sb.classList.toggle('go',open&&P.inp.rt==null); sb.firstChild.textContent=P.inp.rt!=null?(P.inp.rt<0?'早すぎた…出遅れ':P.inp.rt<=0.3?`好スタート! ${P.inp.rt.toFixed(2)}秒`:`スタート ${P.inp.rt.toFixed(2)}秒`):open?'スタート!タップ!':'ゲートが開いたらタップ!'; } }
+    if(show){ sb.classList.toggle('go',open&&P.inp.rt==null); sb.firstChild.textContent=P.inp.rt!=null?(P.inp.rt<0?'早すぎた…出遅れ':P.inp.rt<=SIM.START.good?`好スタート! ${P.inp.rt.toFixed(2)}秒`:`スタート ${P.inp.rt.toFixed(2)}秒`):open?'スタート!タップ!':'ゲートが開いたらタップ!'; } }
   const rank=ord.indexOf(role)+1, N=hs.length, rem=me?Math.max(0,Math.round((st.D-me[0]/10)/10)*10):st.D;
   $('#jRank').textContent=me&&me[6]?me[6]:rank; $('#jRem').textContent=rem;
   // 隊列(左が先頭)
@@ -1625,7 +1653,7 @@ function padDyn(){
   $('#gSt').style.width=stv+'%'; $('#gSt').style.background=stv<20?'#e0523c':'#5cc46e'; $('#vSt').textContent=stv+'%';
   $('#gK').style.width=kv+'%'; $('#vK').textContent=kv>50?'掛かっている':kv+'%';
   $('#gM').style.width=mv+'%'; $('#gM').style.background=md[2]; $('#vM').textContent=md[1];
-  const F=[]; if(fl&1) F.push(['風よけ中:スタミナが減りにくい','g']); if(fl&2) F.push(['前が壁:追っても伸びない','w']); if(fl&4&&rem>500) F.push(['得意な位置','g']); else if(rem>500&&racing&&me[0]>st.D*1.5) F.push(['得意な位置じゃない','w']); if(fl&8) F.push(['掛かっている','w']); if(fl&16) F.push(['ばてた','w']);
+  const F=[]; if(fl&1) F.push(['風よけ中:スタミナが減りにくい','g']); if(fl&2) F.push(['前が壁:追っても伸びない','w']); if(fl&4&&rem>finP()) F.push(['得意な位置','g']); else if(rem>finP()&&racing&&me[0]>st.D*1.5) F.push(['得意な位置じゃない','w']); if(fl&8) F.push(['掛かっている','w']); if(fl&16) F.push(['ばてた','w']);
   $('#flags').innerHTML=F.map(x=>`<span class="${x[1]}">${x[0]}</span>`).join('');
   // 機嫌のお知らせ
   const n=f.n&&f.n[role]; if(n&&n[0]!==P.noteSeq){ P.noteSeq=n[0]; P.note={text:n[1],mood:n[2],until:t+2600}; (String(n[1]).includes('ぶつ')?sfx.bump:n[2]>0?sfx.moodUp:sfx.moodDown)(); }
@@ -1634,9 +1662,9 @@ function padDyn(){
   let hint=''; const x=me[0]/10, D=st.D;
   if(st.ph==='gate') hint='ゲートが開いた瞬間に、まん中のボタンをタップ!';
   else if(me[6]) hint=`ゴール! ${me[6]}着`;
-  else if(rem<=500) hint=(fl&16)?'ばてた…ムチは逆効果。追うだけにしよう':(fl&2)?'前が壁!内か外へ出そう':stv>25?'いまだ!「追う」とムチで仕上げ!':'「追う」で粘ろう。ムチはスタミナと相談';
+  else if(rem<=finP()) hint=(fl&16)?'ばてた…ムチは逆効果。追うだけにしよう':(fl&2)?'前が壁!内か外へ出そう':stv>25?'いまだ!「追う」とムチで仕上げ!':'「追う」で粘ろう。ムチはスタミナと相談';
   else if(fl&8) hint='掛かっている。「控える」で落ち着かせよう';
-  else if(rem<=680) hint='もうすぐ仕掛けどころ(残り500m)。前を開けておこう';
+  else if(rem<=finP()+180) hint=`もうすぐ仕掛けどころ(残り${finP()}m)。前を開けておこう`;
   else if(x<D*0.22) hint=(h.style==='nige'||h.style==='senko')?'「追う」で前の位置を取ろう':'「控える」で後ろに下げよう';
   else if(fl&2) hint='前が壁。横へ出るか、そのまま風よけに';
   else if(!(fl&4)) hint=rank-1<z0?`前に行きすぎ。「控える」で${sty.n}の位置へ`:`後ろすぎ。少し「追う」で${sty.n}の位置へ`;
