@@ -68,8 +68,10 @@ function genMap(seed){
 /* ===== 共通 ===== */
 const $ = id => document.getElementById(id);
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const GROUPS = ['A', 'B', 'C', 'D'];
-const GCOLOR = { A: '#ff6b6b', B: '#4dabf7', C: '#69db7c', D: '#ffd43b' };
+const GROUPS = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];   // 最大8グループ。先生画面で 2〜8 を選ぶ
+const GCOLOR = { A: '#ff6b6b', B: '#4dabf7', C: '#69db7c', D: '#ffd43b', E: '#da77f2', F: '#ff922b', G: '#3bc9db', H: '#f783ac' };
+const MIN_GROUPS = 2, DEFAULT_GROUPS = 4;
+const groupsOf = n => GROUPS.slice(0, Math.max(MIN_GROUPS, Math.min(GROUPS.length, n)));
 const PENALTY_MS = 30000;
 const CLUE_RATE = 0.2;     // お題を解いたとき、手がかり（紙切れ）が出る確率
 const TEACHER_PIN = '2026';
@@ -119,7 +121,7 @@ async function initDb(){
 /* ===== 学生側 ===== */
 const KEY = 'escape_v2_' + (ROOM || 'none');
 let S = null, MAP = null, G = null, walkStart = 0, walkP = 1, dbTried = false;
-let dbOk = false, introSeen = false;
+let dbOk = false, introSeen = false, selecting = false;
 let GD = {}, seenFin = null, CLEAN = null, annTimer = null;
 
 function blank(group){ return { group, introDone: false, resetId: null, seed: null, cell: null, facing: 0, phase: 'idle', solved: {}, assigned: {}, queue: [], hintCells: {}, hints: 0, wrong: 0, hasKey: false, sawExit: false, notes: [], startedAt: 0, finishedAt: 0 }; }
@@ -225,10 +227,18 @@ function screenIntro(i, ro){
 function showScreen(html){ const s = $('screen'); s.innerHTML = html; s.hidden = !html; }
 function hideUI(){ $('panel').hidden = true; $('doors').hidden = true; }
 
+/* 選べるグループ：先生が決めた数（G.active）。まだ接続中なら待つ。つながらない・練習なら全部 */
+function selectableGroups(){
+  if (G && Array.isArray(G.active) && G.active.length) return G.active;
+  if (MODE === 'student' && !dbTried) return null;
+  return GROUPS;
+}
 function screenSelect(){
-  hideUI();
-  showScreen('<div class="card"><h1>夜の校舎から脱出せよ</h1><p>グループを選んでください</p><div class="grid4">' +
-    GROUPS.map(g => '<button class="gbtn" data-g="' + g + '" style="border-color:' + GCOLOR[g] + ';color:' + GCOLOR[g] + '">' + g + '</button>').join('') + '</div></div>');
+  hideUI(); selecting = true;
+  const list = selectableGroups();
+  if (!list){ showScreen('<div class="card"><h1>夜の校舎から脱出せよ</h1><p>先生の画面に接続しています…</p></div>'); return; }
+  showScreen('<div class="card"><h1>夜の校舎から脱出せよ</h1><p>グループを選んでください</p><div class="grid4' + (list.length > 4 ? ' many' : '') + '">' +
+    list.map(g => '<button class="gbtn" data-g="' + g + '" style="border-color:' + GCOLOR[g] + ';color:' + GCOLOR[g] + '">' + g + '</button>').join('') + '</div></div>');
   document.querySelectorAll('.gbtn').forEach(b => b.onclick = () => { Sound.init(); chooseGroup(b.dataset.g); });
 }
 function screenRoomCode(){
@@ -237,7 +247,7 @@ function screenRoomCode(){
   const go = () => { const v = $('rc').value.trim().toUpperCase(); if (v.length >= 4) location.search = '?room=' + encodeURIComponent(v) + (LOCAL ? '&local=1' : ''); };
   $('rcOk').onclick = go; $('rc').onkeydown = e => { if (e.key === 'Enter') go(); };
 }
-function chooseGroup(g){ S = blank(g); S.introDone = introSeen; save(); afterGroup(); }
+function chooseGroup(g){ selecting = false; S = blank(g); S.introDone = introSeen; save(); afterGroup(); }
 
 function screenWait(){
   hideUI();
@@ -260,15 +270,25 @@ function afterGroup(){
   if (MODE === 'student') connectStudent();
 }
 
+let connecting = null;
 async function connectStudent(){
   if (!dbTried){
-    await initDb(); dbTried = true; dbOk = !!DB;
-    if (DB){
-      DB.doc('game/state').onSnapshot(snap => { G = snap.exists ? snap.data() : null; onGameState(); onGroups(); }, () => {});
-      DB.collection('groups').onSnapshot(snap => { GD = {}; snap.docs.forEach(d => { GD[d.id] = d.data(); }); onGroups(); }, () => {});
-    }
+    if (!connecting) connecting = (async () => {
+      await initDb(); dbTried = true; dbOk = !!DB;
+      if (DB){
+        DB.doc('game/state').onSnapshot(snap => {
+          const prev = G && Array.isArray(G.active) ? G.active.join() : '';
+          G = snap.exists ? snap.data() : null;
+          if (selecting && !S && (G && Array.isArray(G.active) ? G.active.join() : '') !== prev) screenSelect();
+          onGameState(); onGroups();
+        }, () => {});
+        DB.collection('groups').onSnapshot(snap => { GD = {}; snap.docs.forEach(d => { GD[d.id] = d.data(); }); onGroups(); }, () => {});
+      }
+      if (selecting && !S) screenSelect();
+    })();
+    await connecting;
   }
-  if (!S.startedAt && S.introDone) screenWait();
+  if (S && !S.startedAt && S.introDone) screenWait();
 }
 
 function onGameState(){
@@ -493,7 +513,7 @@ function updateHud(){
 }
 
 /* --- 脱出のお知らせ・掃除当番 --- */
-function activeList(){ return (G && Array.isArray(G.active) && G.active.length) ? G.active : GROUPS; }
+function activeList(){ return (G && Array.isArray(G.active) && G.active.length) ? G.active : groupsOf(DEFAULT_GROUPS); }
 function announce(text, kind, ms){
   const el = $('announce'); el.textContent = text; el.className = 'on ' + (kind || '');
   clearTimeout(annTimer); annTimer = setTimeout(() => { el.className = ''; }, ms || 7000);
@@ -568,7 +588,7 @@ function startStudent(){
   if (MODE === 'student' && !ROOM){ screenRoomCode(); return; }
   const saved = load();
   if (saved && saved.group){ S = saved; if (S.introDone) introSeen = true; afterGroup(); }
-  else screenSelect();
+  else { screenSelect(); if (MODE === 'student') connectStudent(); }
 }
 
 /* ===== 先生側 ===== */
@@ -605,15 +625,13 @@ async function startTeacherMain(){
 
 async function newGame(clear){
   try {
-    await DB.doc('game/state').set({ status: 'waiting', seed: Math.floor(Math.random() * 1e9), resetId: Date.now(), startedAt: 0, active: (TS && TS.active) || GROUPS });
+    await DB.doc('game/state').set({ status: 'waiting', seed: Math.floor(Math.random() * 1e9), resetId: Date.now(), startedAt: 0, active: (TS && TS.active) || groupsOf(DEFAULT_GROUPS) });
     if (clear) for (const g of GROUPS) await DB.doc('groups/' + g).delete();
     tErr = '';
   } catch (e) { tErr = '書き込みできません（先生のアカウントで開いていますか？）: ' + (e.code || e.message); renderTeacher(); }
 }
-async function toggleActive(g){
-  const cur = (TS && TS.active) || GROUPS, next = cur.includes(g) ? cur.filter(x => x !== g) : GROUPS.filter(x => cur.includes(x) || x === g);
-  if (next.length < 2){ tErr = '参加グループは2つ以上にしてください'; renderTeacher(); return; }
-  try { await DB.doc('game/state').update({ active: next }); tErr = ''; } catch (e) { tErr = '変更できません: ' + (e.code || e.message); renderTeacher(); }
+async function setGroupCount(n){
+  try { await DB.doc('game/state').update({ active: groupsOf(n) }); tErr = ''; } catch (e) { tErr = '変更できません: ' + (e.code || e.message); renderTeacher(); }
 }
 async function startGame(){
   try { await DB.doc('game/state').update({ status: 'running', startedAt: Date.now() }); tErr = ''; }
@@ -636,19 +654,18 @@ function teacherMapSvg(){
     if (a === M.start){ fill = '#5a4210'; stroke = '#e8c36a'; tc = '#ffe9b0'; }
     if (info.type === 'exit'){ fill = '#1b4a34'; stroke = '#69db7c'; tc = '#c8f7d4'; }
     s += '<rect x="' + X(c) + '" y="' + Y(r) + '" width="' + cw + '" height="' + ch + '" rx="10" fill="' + fill + '" stroke="' + stroke + '" stroke-width="2" ' + (info.type === 'corridor' ? 'stroke-dasharray="6 5"' : '') + '/>';
-    s += '<text x="' + (X(c) + 10) + '" y="' + (Y(r) + 22) + '" fill="' + tc + '" font-size="15" font-weight="500">' + info.name + '</text>' + (a === M.start ? '<text x="' + (X(c) + 10) + '" y="' + (Y(r) + 40) + '" fill="' + tc + '" font-size="12">スタート</text>' : '');
+    s += '<text x="' + (X(c) + 10) + '" y="' + (Y(r) + 22) + '" fill="' + tc + '" font-size="15" font-weight="500">' + info.name + (a === M.start ? '<tspan font-size="11" dx="4">スタート</tspan>' : '') + '</text>';
     if (a === M.keyRoom) s += '<text x="' + (X(c) + cw - 8) + '" y="' + (Y(r) + ch - 10) + '" text-anchor="end" font-size="20">🔑</text>';
     if (info.type === 'exit') s += '<text x="' + (X(c) + cw - 8) + '" y="' + (Y(r) + ch - 10) + '" text-anchor="end" font-size="20">🚪</text>';
   }
   const at = {};
-  GROUPS.forEach(g => { const d = TG[g]; if (d && d.cell != null && d.startedAt){ (at[d.cell] = at[d.cell] || []).push(g); } });
+  ((TS && TS.active) || GROUPS).forEach(g => { const d = TG[g]; if (d && d.cell != null && d.startedAt){ (at[d.cell] = at[d.cell] || []).push(g); } });
   Object.keys(at).forEach(k => {
     const [c, r] = cr(Number(k));
     at[k].forEach((g, i) => {
-      const cx = X(c) + 24 + i * 30, cy = Y(r) + ch - 22, fcg = TG[g].facing || 0;
-      s += '<circle cx="' + cx + '" cy="' + cy + '" r="13" fill="' + GCOLOR[g] + '"/><text x="' + cx + '" y="' + (cy + 5) + '" text-anchor="middle" font-size="14" font-weight="700" fill="#10131f">' + g + '</text>';
-      const arrow = ['▲', '▶', '▼', '◀'][fcg];
-      s += '<text x="' + cx + '" y="' + (cy - 17) + '" text-anchor="middle" font-size="9" fill="' + GCOLOR[g] + '">' + arrow + '</text>';
+      const cx = X(c) + 20 + (i % 4) * 26, cy = Y(r) + ch - 15 - Math.floor(i / 4) * 25, fcg = TG[g].facing || 0;
+      s += '<g transform="rotate(' + (fcg * 90) + ' ' + cx + ' ' + cy + ')"><polygon points="' + cx + ',' + (cy - 16) + ' ' + (cx + 5) + ',' + (cy - 9) + ' ' + (cx - 5) + ',' + (cy - 9) + '" fill="' + GCOLOR[g] + '"/></g>';
+      s += '<circle cx="' + cx + '" cy="' + cy + '" r="10" fill="' + GCOLOR[g] + '"/><text x="' + cx + '" y="' + (cy + 4.5) + '" text-anchor="middle" font-size="13" font-weight="700" fill="#10131f">' + g + '</text>';
     });
   });
   return s + '</svg>';
@@ -664,15 +681,14 @@ function showQr(){
 function renderTeacher(){
   const root = $('teacher'); if (!TS || !TMAP || !DB) return;
   const running = TS.status === 'running', now = Date.now();
-  const act = TS.active || GROUPS;
+  const act = TS.active || groupsOf(DEFAULT_GROUPS);
   const rank = act.filter(g => TG[g] && TG[g].finishedAt && TG[g].startedAt).map(g => ({ g, t: TG[g].finishedAt - TG[g].startedAt + (TG[g].hints || 0) * PENALTY_MS })).sort((a, b) => a.t - b.t);
   let cards = '';
   let clean = null;
   if (act.length >= 2 && rank.length === act.length - 1){ const rest = act.filter(g => !rank.some(x => x.g === g)); if (rest.length === 1) clean = rest[0]; }
-  GROUPS.forEach(g => {
+  act.forEach(g => {
     const d = TG[g]; let body;
-    if (!act.includes(g)) body = '<div class="tsub">今回は不参加</div>';
-    else if (!d || !d.startedAt) body = '<div class="tsub">' + (running ? '未参加' : '待機中') + '</div>';
+    if (!d || !d.startedAt) body = '<div class="tsub">' + (running ? '未参加' : '待機中') + '</div>';
     else {
       const [c, r] = d.cell != null ? cr(d.cell) : [0, 0];
       const fin = d.finishedAt > 0, el = (fin ? d.finishedAt : now) - d.startedAt + (d.hints || 0) * PENALTY_MS;
@@ -691,10 +707,10 @@ function renderTeacher(){
     (running ? '' : '<button id="tRegen">マップを作り直す</button><button class="pri" id="tStart">ゲーム開始</button>') +
     '<button id="tReset">' + (now - resetArmed < 4000 ? 'もう一度押すとリセット' : 'リセット（新しいゲーム）') + '</button></div></div>' +
     (tErr ? '<div class="bad tmsg">' + esc(tErr) + '</div>' : '') +
-    (running ? '' : '<div class="tchips">参加グループ：' + GROUPS.map(g => '<button class="chip' + (act.includes(g) ? ' on' : '') + '" data-g="' + g + '" style="--c:' + GCOLOR[g] + '">' + g + '</button>').join('') + '</div>') +
+    (running ? '' : '<div class="tchips">グループ数：' + GROUPS.slice(MIN_GROUPS - 1).map((g, i) => { const n = i + MIN_GROUPS; return '<button class="chip num' + (act.length === n ? ' on' : '') + '" data-n="' + n + '">' + n + '</button>'; }).join('') + '<span class="tchipnote">（' + act.join('・') + '）</span></div>') +
     (clean ? '<div class="tclean">本日の掃除当番：' + clean + 'グループ</div>' : '') +
-    '<div class="tbody"><div class="tmapwrap">' + teacherMapSvg() + '<div class="tleg">上＝北 ／ 点線＝廊下 ／ 実線＝部屋 ／ 線＝扉でつながっている ／ 矢印＝向いている方角 ／ 🔑＝鍵のある部屋 ／ 🚪＝玄関</div></div><div class="tside">' + cards + '</div></div>';
-  root.querySelectorAll('.chip').forEach(b => b.onclick = () => toggleActive(b.dataset.g));
+    '<div class="tbody"><div class="tmapwrap">' + teacherMapSvg() + '<div class="tleg">上＝北 ／ 点線＝廊下 ／ 実線＝部屋 ／ 線＝扉でつながっている ／ 矢印＝向いている方角 ／ 🔑＝鍵のある部屋 ／ 🚪＝玄関</div></div><div class="tside' + (act.length > 4 ? ' many' : '') + '">' + cards + '</div></div>';
+  root.querySelectorAll('.chip.num').forEach(b => b.onclick = () => setGroupCount(Number(b.dataset.n)));
   $('tQr').onclick = showQr;
   $('tCopy').onclick = e => copyUrlBtn(e.currentTarget);
   const b1 = $('tStart'); if (b1) b1.onclick = startGame;
