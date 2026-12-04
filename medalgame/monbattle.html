@@ -189,8 +189,12 @@ const ACTIONS={
  train_n:{n:'特訓（ふつう）',act:1,med:10},train_h:{n:'特訓（きびしい）',act:1,med:25},
  practice:{n:'技の練習',act:2,med:20},
  adv1:{n:'冒険（近場）',act:1,med:10},adv2:{n:'冒険（森）',act:2,med:25},adv3:{n:'冒険（ダンジョン）',act:3,med:40},
- egg:{n:'タマゴガチャ',act:3,med:50},rest:{n:'休む',act:2,med:0},breed:{n:'配合',act:3,med:50}
+ egg:{n:'タマゴガチャ',act:3,med:50},rest:{n:'休む',act:2,med:0},breed:{n:'配合',act:3,med:50},
+ herb:{n:'やくそう',act:0,med:60},ticket:{n:'行動チケット',act:0,med:20}
 };
+// 行動チケット：1回の掃除決めで5回まで。20→40→60→80→100枚
+const TICKET_MAX=5;
+const ticketPrice=stu=>20*((stu.tk|0)+1);
 const EVO=[60,150], BREED_MIN=40;
 let RNG=Math.random;
 const ri=(a,b)=>a+Math.floor(RNG()*(b-a+1));
@@ -267,6 +271,12 @@ function breedSpecies(a,b){
 // 育成の行動。stu=生徒、d={m:モンスター番号, a:行動, stat, choice}
 function doAction(stu,d){
   const A=ACTIONS[d.a]; if(!A) return {err:'その行動はありません'};
+  if(d.a==='ticket'){
+    if((stu.tk|0)>=TICKET_MAX) return {err:'行動チケットは 1回に '+TICKET_MAX+'枚までです'};
+    const p=ticketPrice(stu); if(stu.medal<p) return {err:'メダルが足りません'};
+    stu.medal-=p; stu.tk=(stu.tk|0)+1; stu.acts+=1;
+    return {log:['行動チケットを つかった！（'+p+'枚）　行動が 1 ふえた'+(stu.tk<TICKET_MAX?'':'（今日はもう買えません）')]};
+  }
   if(stu.acts<A.act) return {err:'行動回数が足りません'};
   if(stu.medal<A.med) return {err:'メダルが足りません'};
   const m=stu.mons[d.m];
@@ -305,8 +315,8 @@ function doAction(stu,d){
     else if(r<medP+bookP){ const k=learnRandom(m,lv===3); log.push(k?'技の書をみつけた！「'+SKILLS[k].n+'」を おぼえた！':'技の書をみつけたが、読めなかった'); }
     else log.push(lv===3?'ダンジョンの奥には なにもなかった…':'なにも みつからなかった');
     m.fat=Math.min(100,m.fat+10);
-  } else if(d.a==='rest'){
-    m.fat=Math.max(0,m.fat-40); log.push('ゆっくり休んだ（つかれ '+m.fat+'）');
+  } else if(d.a==='rest'||d.a==='herb'){
+    m.fat=Math.max(0,m.fat-40); log.push((d.a==='herb'?'やくそうを たべた':'ゆっくり休んだ')+'（つかれ '+m.fat+'）');
     if(m.inj>0){ m.inj--; log.push(m.inj===0?'けがが 治った！':'けがが 少しよくなった'); }
   } else if(d.a==='egg'){
     const sp=ri(1,35); const nm=newMon(sp);
@@ -494,13 +504,15 @@ const STAT_COL={hp:'#3ddc84',mp:'#4da6ff',atk:'#ff6b6b',def:'#d2a36c',spd:'#ffe0
 const ACT_STYLE={
  train_n:{c:'#ff9f43',d:'能力が 0〜4 あがる'},train_h:{c:'#ff5e57',d:'能力が 2〜6 あがる'},
  practice:{c:'#b48cff',d:'技を おぼえるかも'},adv1:{c:'#7fe0a0',d:'メダル・能力すこし'},adv2:{c:'#3fbf6a',d:'技の書が 見つかるかも'},
- adv3:{c:'#d9a95b',d:'大当たりか、からっぽか'},rest:{c:'#6cb6ff',d:'つかれが へる・けがが治る'},egg:{c:'#ffe066',d:'新しいモンスター'},breed:{c:'#ff8ad8',d:'2体を合わせて 新しい1体に'}
+ adv3:{c:'#d9a95b',d:'大当たりか、からっぽか'},rest:{c:'#6cb6ff',d:'つかれが へる・けがが治る'},herb:{c:'#5fd3a0',d:'行動を使わずに 休む'},ticket:{c:'#ffd23f',d:'行動が 1 ふえる'},egg:{c:'#ffe066',d:'新しいモンスター'},breed:{c:'#ff8ad8',d:'2体を合わせて 新しい1体に'}
 };
 const SVG_DUMBBELL='<svg viewBox="0 0 48 48" width="42" height="42" fill="none" stroke="#ffd6a8" stroke-width="4" stroke-linecap="round" aria-hidden="true"><path d="M10 16v16M16 12v24M32 12v24M38 16v16M16 24h16"/></svg>';
 const SVG_FLAME='<svg viewBox="0 0 48 48" width="44" height="44" aria-hidden="true"><path d="M24 4c3 8 12 12 12 24a12 12 0 0 1-24 0c0-7 4-10 6-15 1 4 3 6 5 6-1-6 0-11 1-15z" fill="#ff7a45"/><path d="M24 22c2 4 6 6 6 12a6 6 0 0 1-12 0c0-4 3-6 6-12z" fill="#ffd166"/></svg>';
+const SVG_MOON='<svg viewBox="0 0 48 48" width="40" height="40" aria-hidden="true"><path d="M30 6a18 18 0 1 0 12 30A15 15 0 0 1 30 6z" fill="#cfe6ff"/><circle cx="36" cy="12" r="2" fill="#fff"/><circle cx="42" cy="20" r="1.5" fill="#fff"/></svg>';
+const SVG_TICKET='<svg viewBox="0 0 48 48" width="44" height="44" aria-hidden="true"><path d="M4 14h40v7a4 4 0 0 0 0 8v7H4v-7a4 4 0 0 0 0-8z" fill="#ffd23f" stroke="#a87b00" stroke-width="2"/><path d="M30 15v18" stroke="#a87b00" stroke-width="2" stroke-dasharray="3 3"/><path d="M17 19v10M12 24h10" stroke="#7a4e00" stroke-width="3.5" stroke-linecap="round"/></svg>';
 function actIcon(a){
   const it=n=>'<img src="mb-assets/items/'+n+'.webp" alt="">', bgt=n=>'<img class="bgthumb" src="mb-assets/bg/'+n+'.webp" alt="">';
-  return {train_n:SVG_DUMBBELL,train_h:SVG_FLAME,practice:it('it_book'),adv1:bgt('bg_field'),adv2:bgt('bg_forest'),adv3:bgt('bg_dungeon'),rest:it('it_herb'),egg:it('it_egg'),breed:it('it_altar')}[a];
+  return {train_n:SVG_DUMBBELL,train_h:SVG_FLAME,practice:it('it_book'),adv1:bgt('bg_field'),adv2:bgt('bg_forest'),adv3:bgt('bg_dungeon'),rest:SVG_MOON,herb:it('it_herb'),ticket:SVG_TICKET,egg:it('it_egg'),breed:it('it_altar')}[a];
 }
 const Q=new URLSearchParams(location.search);
 const PAD_ONLY=Q.has('mg');
@@ -552,7 +564,7 @@ function handle(sid,a,d){
     if(r.err) return r.err;
     if(r.need) return 'NEED:'+r.need;
     s.log=r.log; if(r.log.evo) playBgmOnce('evolve');
-    else { const t=r.log.join(' '); se(/おぼえた/.test(t)?'learn':/メダルを/.test(t)?'coin':/あがった/.test(t)?'stat':/休んだ/.test(t)?'rest':'ng'); }
+    else { const t=r.log.join(' '); se(/おぼえた/.test(t)?'learn':/メダルを/.test(t)?'coin':/あがった/.test(t)?'stat':/休んだ|やくそう/.test(t)?'rest':/行動が 1/.test(t)?'coin':'ng'); }
     save(); sync(); return r.log.join('\n');
   }
   if(a==='party' && S.phase==='party'){ const p=partyOf(sid); if(!p||p.locked||!d) return; if(d.m!=null&&s.mons[d.m|0]) p.m=d.m|0; if(d.tac&&TACTICS.some(t=>t[0]===d.tac)) p.tac=d.tac; if(d.ready!=null) p.ready=!!d.ready; sync(); return; }
@@ -589,7 +601,7 @@ function startTraining(){
   for(const s of S.students){
     if(!REAL) s.medal=s.absent?0:S.cfg.medal;
     if(!(REAL&&S.actsGiven)){
-      s.acts=s.absent?0:10+(s.wasAbsent?5:0); if(REAL) s.wasAbsent=false;
+      s.acts=s.absent?0:10+(s.wasAbsent?5:0); s.tk=0; if(REAL) s.wasAbsent=false;
       s.log=[];
       for(const m of s.mons) m.fat=Math.floor(m.fat/2);
     }
@@ -962,12 +974,15 @@ function padTrain(s){
     return h;
   }
   if(padMsg) h+='<div class="w msg" style="margin-top:10px;font-size:20px">'+esc(padMsg)+'</div>';
-  if(s.acts<=0){ return h+'<div class="w msg" style="margin-top:10px">今日の行動は おわり！　試合を まってね。</div>'; }
-  const m=s.mons[padUI.m];
-  const btn=(a,extra)=>{ const A=ACTIONS[a], st=ACT_STYLE[a]; const dis=s.acts<A.act||s.medal<A.med;
+  const tk=s.tk|0, tkLeft=TICKET_MAX-tk;
+  const btn=(a,extra)=>{ const A=ACTIONS[a], st=ACT_STYLE[a]; const med=a==='ticket'?ticketPrice(s):A.med;
+    const dis=s.acts<A.act||s.medal<med||(a==='ticket'&&tkLeft<=0);
+    const sub=a==='ticket'?(tkLeft>0?med+'枚・今日あと'+tkLeft+'回':'今日はもう買えない'):'行動'+A.act+'・'+(med?med+'枚':'メダルなし');
     return '<button class="actbtn" data-act="'+a+'"'+(extra||'')+(dis?' disabled':'')+' style="border-color:'+st.c+';background:linear-gradient(135deg,'+st.c+'33,rgba(0,0,0,.85) 70%)">'
       +'<span class="acticon" style="border-color:'+st.c+'">'+actIcon(a)+'</span>'
-      +'<span style="display:flex;flex-direction:column;align-items:flex-start;gap:2px"><span style="font-size:17px">'+A.n+'</span><span style="font-size:12px;color:#ddd">行動'+A.act+'・'+(A.med?A.med+'枚':'メダルなし')+'</span><span style="font-size:11px;color:'+st.c+'">'+st.d+'</span></span></button>'; };
+      +'<span style="display:flex;flex-direction:column;align-items:flex-start;gap:2px"><span style="font-size:17px">'+A.n+'</span><span style="font-size:12px;color:#ddd">'+sub+'</span><span style="font-size:11px;color:'+st.c+'">'+st.d+'</span></span></button>'; };
+  if(s.acts<=0){ return h+'<div class="w msg" style="margin-top:10px">今日の行動は おわり！　試合を まってね。</div>'+(tkLeft>0?'<div class="w" style="padding:12px;margin-top:10px"><div class="muted" style="font-size:13px;margin-bottom:6px">メダルで 行動を ふやすこともできます</div><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:10px">'+btn('ticket')+'</div></div>':''); }
+  const m=s.mons[padUI.m];
   h+='<div class="w" style="padding:12px;margin-top:10px"><div class="muted" style="font-size:13px;margin-bottom:6px">「'+(m?esc(monName(m)):'')+'」を育てる（上のカードをタップで切りかえ）</div>';
   if(padUI.menu==='practice'){
     const ups=m.skills.filter(k=>SKILLS[k].up);
@@ -978,7 +993,7 @@ function padTrain(s){
   } else if(padUI.menu==='train_n'||padUI.menu==='train_h'){
     h+='<div style="font-size:18px;margin-bottom:6px">'+ACTIONS[padUI.menu].n+'：どの能力？</div><div class="row">'+['hp','mp','atk','def','spd','int'].map(k=>'<button data-stat="'+k+'" style="border-color:'+STAT_COL[k]+';color:'+STAT_COL[k]+';background:'+STAT_COL[k]+'22;font-size:18px;padding:10px 16px">'+STAT_JP[k]+'</button>').join('')+'<button class="sm" data-menu="">もどる</button></div>';
   } else {
-    h+='<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:10px">'+btn('train_n',' data-open="1"')+btn('train_h',' data-open="1"')+btn('practice')+btn('adv1')+btn('adv2')+btn('adv3')+btn('rest')+btn('egg')+(s.mons.length>=2?btn('breed'):'')+'</div>';
+    h+='<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:10px">'+btn('train_n',' data-open="1"')+btn('train_h',' data-open="1"')+btn('practice')+btn('adv1')+btn('adv2')+btn('adv3')+btn('rest')+btn('herb')+btn('egg')+(s.mons.length>=2?btn('breed'):'')+btn('ticket')+'</div>';
   }
   return h+'</div>';
 }
@@ -1154,7 +1169,7 @@ async function hostMain(){
   if(!CLEAN) return fail('掃除決めから開いてください','管理画面の「掃除決め」で、ゲームの順番に「モンスターバトル」を入れて始めてください。');
   if(!MG.keys.get()) return fail('まだ準備ができていません','先に、このPCで <a href="'+esc(MG.indexUrl())+'">メダルゲームの管理画面</a> を開いて「鍵」を作ってください。');
   document.getElementById('app').innerHTML='<div class="wrap"><p class="note">接続しています…</p></div>';
-  let CB={}, hold={}, acts=null, refunded=0;
+  let CB={}, hold={}, acts=null, tks={}, refunded=0;
   try{
     SESS=(await MG.cleanList())[CLEAN];
     if(!SESS) return fail('その掃除決めが見つかりません','管理画面の「掃除決め」で確認してください。');
@@ -1166,6 +1181,7 @@ async function hostMain(){
     // 前のタブが試合の途中で閉じた：預かっていた賭けと参加料を返す
     hold=(ah.mb&&ah.mb.hold)||{}; Object.keys(hold).forEach(s=>{ const n=Math.max(0,Math.floor(+hold[s]||0)); if(CB[s]!=null&&n>0){ CB[s]+=n; refunded++; } });
     acts=ah.mb&&ah.mb.ag?(ah.mb.acts||{}):null;
+    tks=(acts&&ah.mb.tk)||{};
     HOST=await MG.startHost({gid:GID,name:NAME,art:'monster',anyone:true,url:location.origin+location.pathname+'?clean='+encodeURIComponent(CLEAN),info:{clean:CLEAN},
       hooks:{onReq:async(sid,r)=>padReq(sid,r)}});
   }catch(e){ return fail('つながりませんでした',esc(e.message)); }
@@ -1188,7 +1204,7 @@ async function hostMain(){
   ids.forEach((sid,i)=>{
     const tok='u'+(i+1); TOK[sid]=tok; SID[tok]=sid;
     const r=rec(sid)||{};
-    S.students.push({id:tok,sid,name:sid,grp:r.grp!=null?r.grp:i%4,medal:CB[sid]||0,acts:acts?Math.max(0,acts[sid]|0):0,mons:(r.mons||[]).map(normMon),human:false,absent:false,wasAbsent:!!r.wasAbsent,log:[]});
+    S.students.push({id:tok,sid,name:sid,grp:r.grp!=null?r.grp:i%4,medal:CB[sid]||0,acts:acts?Math.max(0,acts[sid]|0):0,tk:Math.max(0,tks[sid]|0),mons:(r.mons||[]).map(normMon),human:false,absent:false,wasAbsent:!!r.wasAbsent,log:[]});
   });
   if(acts) S.actsGiven=true;
   monJ={}; S.students.forEach(s=>monJ[s.id]=JSON.stringify({mons:s.mons,grp:s.grp,wasAbsent:!!s.wasAbsent}));
@@ -1224,7 +1240,7 @@ function publish(now){
     HOST.be.set(T+'/st',{j:JSON.stringify(pubState()),t:nowT()}).catch(()=>{});
     const a=HOST.acc();
     for(const s of S.students){ const vk=a[s.sid]&&a[s.sid].vk; if(!vk) continue;
-      const j=JSON.stringify({id:s.id,name:s.name,medal:s.medal,acts:s.acts,log:s.log||[],mons:s.mons});
+      const j=JSON.stringify({id:s.id,name:s.name,medal:s.medal,acts:s.acts,tk:s.tk|0,log:s.log||[],mons:s.mons});
       if(meJ[s.id]===j) continue; meJ[s.id]=j; HOST.be.set(T+'/me/'+vk,{j,t:nowT()}).catch(()=>{ meJ[s.id]=''; }); }
   };
   if(now){ clearTimeout(pubT); return go(); }
@@ -1233,15 +1249,15 @@ function publish(now){
 let cbT=null;
 function persistNow(){
   if(!HOST) return;
-  const b={}, hold={}, acts={};
-  for(const s of S.students){ b[s.sid]=Math.max(0,Math.floor(s.medal||0)); acts[s.sid]=s.acts|0; }
+  const b={}, hold={}, acts={}, tk={};
+  for(const s of S.students){ b[s.sid]=Math.max(0,Math.floor(s.medal||0)); acts[s.sid]=s.acts|0; if(s.tk) tk[s.sid]=s.tk|0; }
   const P=S.cur;
   if(P&&(S.phase==='party'||S.phase==='battle')){
     for(const [tok,bt] of Object.entries(P.bets||{})){ const sid=SID[tok]; if(sid) hold[sid]=(hold[sid]||0)+bt.amt; }
     if(S.phase==='battle') for(const p of Object.values(P.party)){ if(p.paid){ const sid=SID[p.sid]; hold[sid]=(hold[sid]||0)+p.paid; } }
   }
-  const j=JSON.stringify([b,hold,acts,!!S.actsGiven]); if(j===cbJ) return; cbJ=j;
-  HOST.clean.update(CLEAN,{ah:{b,t:nowT(),mb:{hold,acts,ag:S.actsGiven?1:0}}}).catch(e=>{ console.warn(e); cbJ=''; });
+  const j=JSON.stringify([b,hold,acts,tk,!!S.actsGiven]); if(j===cbJ) return; cbJ=j;
+  HOST.clean.update(CLEAN,{ah:{b,t:nowT(),mb:{hold,acts,tk,ag:S.actsGiven?1:0}}}).catch(e=>{ console.warn(e); cbJ=''; });
 }
 function persistSoon(){ clearTimeout(cbT); cbT=setTimeout(persistNow,400); }
 
