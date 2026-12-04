@@ -138,7 +138,7 @@ function sub(text, ms){
 let syncing = false, pending = null;
 function snapshotData(){
   const info = MAP && S.cell != null ? MAP.cells[S.cell] : null;
-  const p = S.assigned && S.assigned[S.cell] ? PUZZLES.find(x => x.id === S.assigned[S.cell]) : null;
+  const p = S.assigned && S.assigned[S.cell] ? findPuzzle(S.assigned[S.cell]) : null;
   return {
     group: S.group, cell: S.cell, facing: S.facing, phase: S.phase,
     type: info ? info.type : null, name: info ? info.name : null,
@@ -179,7 +179,8 @@ const INTRO = [
     '<li><b>玄関には鍵がかかっています。</b>鍵は、どこかの部屋のお題を解くと見つかります。鍵を持たずに玄関へ行っても、扉は開きません。</li>' +
     '<li>お題を解くと、ときどき<b>紙切れ（手がかり）</b>が見つかります。鍵や玄関の場所のヒントです。あとから「メモ」ボタンで読み返せます。</li>' +
     '<li>全グループが同じ校舎に閉じ込められています。鍵のある部屋も、玄関の場所も、全グループ同じです。</li>' +
-    '<li>最初に<b>鍵を持って玄関</b>にたどり着いたグループの勝ちです（ヒントの30秒を足したタイムで決めます）。</li>' +
+    '<li>鍵を持って玄関に行くと、最後に<b>手ごわい謎</b>が待っています。それを解けば脱出成功です。</li>' +
+    '<li>最初に脱出したグループの勝ちです（ヒントの30秒を足したタイムで決めます）。</li>' +
     '<li>脱出したグループがあると、ほかのグループの画面にお知らせが出ます。<b>最後まで脱出できなかったグループが、本日の掃除当番</b>です。</li>' +
     '<li><b>iPadやその他のデバイスを使って、検索することは一切禁止します。</b></li>' +
     '<li><b>使用できるのは、紙とペンのみです。</b></li>' +
@@ -331,9 +332,11 @@ function enterCell(cell, first){
   hideUI(); updateHud();
   if (info.type === 'exit'){
     if (S.hasKey){
-      S.phase = 'unlocking'; save(); sync();
-      Sound.unlock(); sub('鍵を差し込んで、回す……ガチャリ。', 2400);
-      setTimeout(finish, 1600);
+      /* 鍵を持っているときだけ「最後の謎」。解けたら脱出 */
+      if (!S.assigned[cell]) S.assigned[cell] = FINAL_PUZZLES[Math.floor(Math.random() * FINAL_PUZZLES.length)].id;
+      Sound.unlock(); setTimeout(() => Sound.stinger(), 500);
+      sub('鍵を差し込んで回すと、錠前が外れた……。だが、扉にはもう一つ、謎の錠がかかっている！', 4800);
+      S.phase = 'puzzle'; showPuzzle(); save(); sync();
       return;
     }
     const firstTime = !S.sawExit; S.sawExit = true;
@@ -411,7 +414,7 @@ $('cv').addEventListener('pointerup', e => {
 });
 
 /* --- お題 --- */
-function curPuzzle(){ return PUZZLES.find(p => p.id === S.assigned[S.cell]); }
+function curPuzzle(){ return findPuzzle(S.assigned[S.cell]); }
 function showPuzzle(){
   const p = curPuzzle(), info = MAP.cells[S.cell], panel = $('panel');
   $('doors').hidden = true;
@@ -436,6 +439,12 @@ function answer(p, v){
   if (p.type !== 'choice' && !String(v).trim()){ msg.textContent = '答えを入力してください'; msg.className = 'bad'; return; }
   if (checkAnswer(p, v)){
     Sound.chime(); setTimeout(() => Sound.unlock(), 350);
+    if (MAP.cells[S.cell].type === 'exit'){
+      S.solved[S.cell] = true; msg.textContent = 'ガチャリ……！ 最後の錠が開いた！'; msg.className = 'good';
+      S.phase = 'unlocking'; save(); sync();
+      setTimeout(finish, 1600);
+      return;
+    }
     S.solved[S.cell] = true; msg.textContent = 'カチッ…扉の鍵が開いた！'; msg.className = 'good';
     S.phase = 'choose';
     let found = null;
@@ -693,7 +702,7 @@ function renderTeacher(){
       const [c, r] = d.cell != null ? cr(d.cell) : [0, 0];
       const fin = d.finishedAt > 0, el = (fin ? d.finishedAt : now) - d.startedAt + (d.hints || 0) * PENALTY_MS;
       const place = rank.findIndex(x => x.g === g);
-      const st = fin ? '脱出！ ' + (place + 1) + '位' : (d.phase === 'cleaning' ? '本日の掃除当番に決定' : d.phase === 'puzzle' ? 'お題に挑戦中' : d.phase === 'walk' ? '廊下を歩いている' : d.phase === 'moving' ? '扉を開けた' : d.phase === 'unlocking' ? '玄関の鍵を開けている' : d.type === 'exit' ? '玄関に来たが、鍵がない' : '扉を選んでいる');
+      const st = fin ? '脱出！ ' + (place + 1) + '位' : (d.phase === 'cleaning' ? '本日の掃除当番に決定' : d.phase === 'puzzle' ? (d.type === 'exit' ? '玄関で最後の謎に挑戦中' : 'お題に挑戦中') : d.phase === 'walk' ? '廊下を歩いている' : d.phase === 'moving' ? '扉を開けた' : d.phase === 'unlocking' ? '玄関の鍵を開けている' : d.type === 'exit' ? '玄関に来たが、鍵がない' : '扉を選んでいる');
       const idle = Math.floor((now - (d.updatedAt || now)) / 1000);
       body = '<div class="tstat">' + st + '</div><div class="tsub">現在地：' + esc(d.name || '') + '（' + (c + 1) + '列' + (r + 1) + '行）</div>' +
         (d.puzzleTitle ? '<div class="tsub">お題：' + esc(d.puzzleTitle) + '</div>' : '') +
