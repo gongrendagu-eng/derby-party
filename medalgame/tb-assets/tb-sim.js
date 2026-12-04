@@ -399,6 +399,23 @@ const BAL = { mineTerr: 0, mineMax: 6, towerPer: 0, towerMin: 0, dragonCap: 0, b
 // bounty: gold paid into the attacking team's safe per point of damage dealt to an enemy crystal
 // rankDmg: >0 = at time-up, alive teams are ranked by crystal HP share + rankDmg x (damage dealt to enemy crystals / crystal max HP)
 const BIG = { dragon: 1, orc: 1 };
+// ---- rule sets the teacher picks in the lobby. 'new' = the combination chosen from the 2026-12-04 simulation, 'old' = the rules before it
+const RULES = {
+  old: { mineTerr: 0, towerPer: 0, towerMin: 0, blockInc: 0, dragonCap: 0, bigBonus: 1, bigGrow: 1, lancePct: 0, lanceMul: 1, healFollow: false, healPct: 0, cleanse: false, huntHealer: false, boomGrow: false, lancer: false },
+  new: { mineTerr: 4, towerPer: 3, towerMin: 0, blockInc: 1, dragonCap: 1, bigBonus: 2, bigGrow: 1, lancePct: 0, lanceMul: 5, healFollow: true, healPct: 0.02, cleanse: true, huntHealer: false, boomGrow: true, lancer: true }
+};
+const RULE_KEYS = ['new', 'old'];
+const RULE_NAMES = { new: '新ルール', old: '今までのルール' };
+const RULE_DESC = { new: '陣地1マスごとに収入+1G/秒・金鉱は陣地のどこでも(4マスに1つ)・タワーは陣地3マスに1つまで・ドラゴンは同時に1体・ランサー追加・ヒーラーは味方についていく', old: '12月4日より前のルール' };
+function setRule(k) {
+  const key = RULES[k] ? k : 'old', r = RULES[key];
+  for (const n in r) if (n !== 'lancer') BAL[n] = r[n];
+  BAL.rule = key;
+  const i = ROLE_POOL.front.indexOf('lancer');
+  if (r.lancer && i < 0) ROLE_POOL.front.push('lancer');
+  if (!r.lancer && i >= 0) ROLE_POOL.front.splice(i, 1);
+  return key;
+}
 // attackers sent later have more HP (team mode grows faster: four teams pile up more towers and traps)
 const hpMult = t => 1 + t / (G && G.mode === 'team' ? TUNE.hpGrowTeam : TUNE.hpGrow);
 const CPU_CFG = [
@@ -424,6 +441,7 @@ function towerRange(s) { return TT[s.type].range * (1 + 0.08 * (s.lvl - 1)); }
 function newGame(opts) {
   opts = opts || {};
   const mk = MODES[opts.mode] ? opts.mode : '1v1', map = MAPS[opts.map] ? opts.map : 'forest';
+  if (opts.rule) setRule(opts.rule);   // the simulation leaves it out and sets BAL itself
   const seed = opts.seed != null ? opts.seed : ((Math.random() * 1e9) | 0);
   const mp = genMap(mk, map, seed), L = mp.L, M = MODES[mk];
   G = {
@@ -1417,7 +1435,7 @@ function runGame(opts, maxSec) {
   return G;
 }
 
-const SIM = { unitCost, BAL, BIG, capTowerCount, teamTowerCap, mineMax, ROLES, ROLE_NAMES, TEAM_CFG, COURIER, ROLE_POOL, ROLE_FIXED, ROLE_DEFAULT, roleDeckOK, roleDeck, roleP, teamIncome, giveGold, setTarget, sendCourier, structInfo, costFor, firstEnemyTeam, inSpurt, towerRange, aheadOf, TEAM_COLORS, TEAM_NAMES, ITEMS, cellOf, towerCount, ITEM, ITEMS, ITEM_ORDER, DECK_PRESETS, airOK, deckOK, MINE, mineCount, mineCost, TUNE, newGame, stepGame, runGame, buildStruct, upgradeStruct, sellStruct, sendUnit, buildReason, getG: () => G, TT, TRAPS, UT, TOWER_ORDER, TRAP_ORDER, UNIT_ORDER, MAPS, MAP_ORDER, MODES, CELL, STEP, PREP, TIME_LIMIT, CRY_HP, hpMult, income, TERR, SPOT_RULES, SPOT_RULE_NAMES, spotsOf, crystalSpots, blockCenter, claimReason, claimBlock, claimCost, blockCount, inCore, upgradeCost, sellValue, structCost, targetTeamOf, enemyPathPts, genMap, layout };
+const SIM = { RULES, RULE_KEYS, RULE_NAMES, RULE_DESC, setRule, capTower, unitCost, BAL, BIG, capTowerCount, teamTowerCap, mineMax, ROLES, ROLE_NAMES, TEAM_CFG, COURIER, ROLE_POOL, ROLE_FIXED, ROLE_DEFAULT, roleDeckOK, roleDeck, roleP, teamIncome, giveGold, setTarget, sendCourier, structInfo, costFor, firstEnemyTeam, inSpurt, towerRange, aheadOf, TEAM_COLORS, TEAM_NAMES, ITEMS, cellOf, towerCount, ITEM, ITEMS, ITEM_ORDER, DECK_PRESETS, airOK, deckOK, MINE, mineCount, mineCost, TUNE, newGame, stepGame, runGame, buildStruct, upgradeStruct, sellStruct, sendUnit, buildReason, getG: () => G, TT, TRAPS, UT, TOWER_ORDER, TRAP_ORDER, UNIT_ORDER, MAPS, MAP_ORDER, MODES, CELL, STEP, PREP, TIME_LIMIT, CRY_HP, hpMult, income, TERR, SPOT_RULES, SPOT_RULE_NAMES, spotsOf, crystalSpots, blockCenter, claimReason, claimBlock, claimCost, blockCount, inCore, upgradeCost, sellValue, structCost, targetTeamOf, enemyPathPts, genMap, layout };
 
 root.TBSIM = SIM;
 if (typeof module !== 'undefined' && module.exports) module.exports = SIM;
