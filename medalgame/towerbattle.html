@@ -147,8 +147,6 @@ Object.defineProperty(REASON,'tcap',{get:()=>SIM.BAL.towerPer>0?`タワーは陣
    ========================================================= */
 const FONT='"M PLUS Rounded 1c","Hiragino Sans","Noto Sans JP",sans-serif';
 const SPR={}; let sprVer=0;
-// ランサーの絵が届くまでの仮の絵
-if(window.SPRITE_DATA&&!window.SPRITE_DATA.lancer) window.SPRITE_DATA.lancer='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 140"><g stroke="#1b1b24" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"><path d="M38 70 L104 8" stroke-width="7" stroke="#1b1b24"/><path d="M38 70 L104 8" stroke-width="3.5" stroke="#9a6a3a"/><path d="M98 4 L116 2 L110 20 Z" fill="#dfe6ee"/><path d="M92 20 l6 8 l-9 2 z" fill="#e0453a"/><path d="M30 92 q-6 22 -2 40 h14 l2-24 l6 24 h14 q2-22 -6-40 z" fill="#3d6fd8"/><rect x="34" y="74" width="34" height="34" rx="9" fill="#c9d3dd"/><circle cx="51" cy="56" r="17" fill="#ffd9b8"/><path d="M33 54 q2-22 18-22 q16 0 18 22 z" fill="#c9d3dd"/><circle cx="57" cy="57" r="2.5" fill="#1b1b24"/><circle cx="26" cy="96" r="13" fill="#e0b23a"/><circle cx="66" cy="86" r="6" fill="#ffd9b8"/></g></svg>`);
 (function(){ const d=window.SPRITE_DATA||{}; for(const k in d){ const im=new Image(); im.onload=()=>{sprVer++;}; im.src=d[k]; SPR[k]=im; } })();
 const sprOK=k=>{ const im=SPR[k]; return !!(im&&im.complete&&im.naturalWidth>0); };
 const sprSrc=k=>(window.SPRITE_DATA||{})[k]||'';

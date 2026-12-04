@@ -351,8 +351,8 @@ const UT = {
   wolf:     { name: 'ウルフ', cost: 50, hp: 90, spd: 112, dps: 14, range: 26, aggro: 110, uagg: 260, sm: 1, inc: 2, h: 52, fly: false, nf: 1, intercept: true, desc: '【迎撃】足が速く、敵の攻撃隊に追いつく' },
   healer:   { name: 'ヒーラー', cost: 65, hp: 80, spd: 50, dps: 4, range: 24, passive: true, aggro: 0, uagg: 30, sm: 1, inc: 3, h: 54, fly: false, heal: { r: 90, hps: 9 }, nf: 1, desc: '近くの味方を回復する' },
   bomber:   { name: 'ボム', cost: 35, hp: 55, spd: 78, dps: 0, range: 30, aggro: 140, uagg: 220, sm: 1, inc: 1, h: 46, fly: false, boom: { r: 62, ds: 150, du: 100 }, nf: 1, intercept: true, desc: '【迎撃】敵の集団に飛びこんで自爆する' },
-  // trial unit (not in the card list yet): extra damage = BAL.lancePct of a big unit's max HP per second, so it keeps up with HP growth
-  lancer:   { name: 'ランサー', cost: 110, hp: 150, spd: 50, dps: 12, range: 44, aggro: 110, uagg: 230, sm: 1, inc: 3, h: 60, fly: false, ranged: true, nf: 1, intercept: true, lance: true, desc: '【迎撃】大型（ドラゴン・オーク）に強い槍。小さい敵は苦手' }
+  // new-rule unit (in the front card list only under the new rule): extra damage = BAL.lancePct of a big unit's max HP per second, so it keeps up with HP growth
+  lancer:   { name: 'ランサー', cost: 110, hp: 150, spd: 50, dps: 12, range: 44, aggro: 110, uagg: 230, sm: 1, inc: 3, h: 66, fly: false, ranged: true, nf: 1, intercept: true, lance: true, desc: '【迎撃】大型（ドラゴン・オーク）に強い槍。小さい敵は苦手' }
 };
 const TOWER_ORDER = ['archer', 'cannon', 'ice', 'mage', 'wall', 'ballista', 'catapult', 'fountain', 'venom', 'flame'];
 const TRAP_ORDER = ['spike', 'shock', 'fire', 'pit', 'barrel', 'web', 'bog', 'freeze', 'curse', 'saw'];
