@@ -576,7 +576,7 @@ function currentView(){
   exitsNow().forEach(e => { if (e.rel === 'back') return; doors[e.rel] = info.type === 'room' ? (S.solved[S.cell] ? 2 : 1) : (S.phase === 'choose' ? 2 : 1); });
   if (info.type === 'exit') return { kind: 'room', name: '玄関', doors, exitLocked: true };
   if (info.type === 'room') return { kind: 'room', name: info.name, doors };
-  return { kind: 'corridor', walk: S.phase === 'walk' ? walkP : 1, doors };
+  return { kind: 'corridor', walk: S.phase === 'walk' ? walkP : 1, doors, cell: S.cell };
 }
 
 function startStudent(){
