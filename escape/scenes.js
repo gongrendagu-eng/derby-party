@@ -103,6 +103,7 @@ const Scenes = (function(){
   }
 
   function drawRoom(v, t, l){
+    { const k = pickRoom(v.name); if (k){ photoMode = true; return drawRoomImg(v, t, l, k); } }
     const hw = 1.6, yc = -0.8, yf = 0.8, zb = 4.6, tn = TINT[v.name] || [1, 1, 1];
     const T = (r, g, b) => rgb(r * tn[0] * l, g * tn[1] * l, b * tn[2] * l);
     poly(qY(yc, -hw, hw, 0.12, zb), T(18, 22, 32));
@@ -165,6 +166,7 @@ const Scenes = (function(){
   }
 
   function drawCorridor(v, t, l){
+    { const k = pickCorr(v.cell); if (k){ photoMode = true; return drawCorridorImg(v, t, l, k); } }
     const L = 14, hw = 1, yc = -0.78, yf = 0.78;
     const p = v.walk == null ? 1 : v.walk;
     const ease = 1 - Math.pow(1 - p, 1.7);
@@ -230,6 +232,7 @@ const Scenes = (function(){
   }
 
   function drawExit(t){
+    if (photoOK('clear')){ drawCover('clear', 1.01 + 0.01 * Math.sin(t * 0.8)); return; }
     const g = ctx.createRadialGradient(W / 2, H * 0.45, 0, W / 2, H * 0.45, Math.max(W, H) * 0.7);
     g.addColorStop(0, '#fff4d0'); g.addColorStop(0.35, '#f0b865'); g.addColorStop(1, '#1c1424');
     ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
@@ -243,6 +246,7 @@ const Scenes = (function(){
   }
 
   function drawTitle(t){
+    if (photoOK('title')){ drawCover('title', 1.03 + 0.02 * Math.sin(t * 0.3)); ctx.fillStyle = 'rgba(0,0,0,' + (0.05 * (1 + Math.sin(t * 0.9))) + ')'; ctx.fillRect(0, 0, W, H); return; }
     ctx.fillStyle = '#05070d'; ctx.fillRect(0, 0, W, H);
     for (let i = 0; i < 70; i++){
       const x = (i * 97.3) % W, y = (i * 53.7) % (H * 0.6), tw = 0.4 + 0.6 * Math.abs(Math.sin(t * 0.8 + i));
@@ -259,6 +263,140 @@ const Scenes = (function(){
     }
   }
 
+  /* ===== 画像（escape/img/*.jpg）で描く =====
+     画像の座標は 1024×765 の画像ピクセル。奥の壁の四隅（fl=左端, fr=右端, ft=上端, fb=下端＝床との境目）と
+     壁の高さ H(m) から、扉の位置を遠近法で計算する（ds は扉を大きく見せる倍率）。
+     画像が読み込めない部屋・廊下は、従来のコード描画のまま。 */
+  const IW = 1024, IH = 765;
+  const GEO = {
+    classroom: { fl: 290, fr: 736, ft: 212, fb: 500, H: 3 },
+    science:   { fl: 268, fr: 770, ft: 163, fb: 497, H: 3 },
+    music:     { fl: 205, fr: 825, ft: 138, fb: 488, H: 3.4, ds: 1.15 },
+    library:   { fl: 283, fr: 745, ft: 215, fb: 458, H: 5.5, ds: 1.6 },
+    art:       { fl: 268, fr: 770, ft: 190, fb: 505, H: 4.5, ds: 1.3 },
+    staff:     { fl: 258, fr: 795, ft: 178, fb: 492, H: 3 },
+    home:      { fl: 288, fr: 750, ft: 183, fb: 497, H: 3 },
+    broadcast: { fl: 205, fr: 822, ft: 118, fb: 445, H: 2.6 },
+    pc:        { fl: 200, fr: 852, ft: 148, fb: 453, H: 3, dl: [0.55, 0.95], dr: [0.55, 0.95] },
+    gym:       { fl: 250, fr: 800, ft: 165, fb: 485, H: 2.6 },
+    entrance:  { fl: 283, fr: 742, ft: 195, fb: 505, H: 3.4, ds: 1.1 },
+    corrA:     { fl: 418, fr: 605, ft: 250, fb: 448, H: 3, zoom: 1.8 },
+    corrC:     { fl: 450, fr: 575, ft: 315, fb: 425, H: 3, zoom: 2.3 }
+  };
+  const GEO_DEF = { fl: 270, fr: 760, ft: 185, fb: 520, H: 3 };
+  /* 部屋名 → 使う絵（先に読み込めたもの）。専用の絵がない部屋は近い絵で代用。
+     img/nurse.jpg・principal.jpg・av.jpg・corrB.jpg を置けば、自動でそちらが優先される。 */
+  const ROOM_IMG = {
+    '教室': ['classroom'], '理科室': ['science'], '音楽室': ['music'], '図書室': ['library'], '美術室': ['art'],
+    '職員室': ['staff'], '調理室': ['home'], '放送室': ['broadcast'], 'パソコン教室': ['pc'], '体育倉庫': ['gym'],
+    '玄関': ['entrance'],
+    '保健室': ['nurse', 'home'], '校長室': ['principal', 'staff'], '視聴覚室': ['av', 'pc']
+  };
+  const CORR_IMG = ['corrA', 'corrB', 'corrC'];
+  const photo = {};
+  ['classroom', 'science', 'music', 'library', 'art', 'staff', 'home', 'broadcast', 'pc', 'gym', 'entrance',
+   'corrA', 'corrB', 'corrC', 'nurse', 'principal', 'av', 'title', 'clear'].forEach(k => {
+    const im = new Image(); photo[k] = { im, ok: false };
+    im.onload = () => { photo[k].ok = true; };
+    im.src = 'img/' + k + '.jpg';
+  });
+  let photoMode = false;
+  const photoOK = k => !!(photo[k] && photo[k].ok);
+  const geoOf = k => GEO[k] || GEO_DEF;
+  function pickRoom(name){ const c = ROOM_IMG[name]; if (!c) return null; for (let i = 0; i < c.length; i++) if (photoOK(c[i])) return c[i]; return null; }
+  function pickCorr(cell){ const ok = CORR_IMG.filter(photoOK); return ok.length ? ok[(cell | 0) % ok.length] : null; }
+  /* 画像ピクセル → 画面。z＝拡大率（消失点を中心に拡大）、bx・by＝ゆれ */
+  function mapper(g, z, bx, by){
+    const sc = Math.max(W / IW, H / IH), ox = (W - IW * sc) / 2 + (bx || 0), oy = (H - IH * sc) / 2 + (by || 0);
+    const vy = g.fb - 1.5 * (g.fb - g.ft) / g.H;
+    return { sc, k: sc * z, X: x => ox + sc * (512 + (x - 512) * z), Y: y => oy + sc * (vy + (y - vy) * z) };
+  }
+  function paintPhoto(k, m){
+    ctx.fillStyle = '#000'; ctx.fillRect(0, 0, W, H);
+    ctx.drawImage(photo[k].im, m.X(0), m.Y(0), IW * m.k, IH * m.k);
+  }
+  /* 扉の四角（画像ピクセル）。順番は [手前の下, 手前の上, 奥の上, 奥の下] */
+  function doorQuads(g, corridor){
+    const sf = (g.fb - g.ft) / g.H, vy = g.fb - 1.5 * sf, ds = g.ds || 1;
+    const yb = s => vy + 1.5 * s, yt = s => vy - (2.0 * ds - 1.5) * s;
+    const hw = 0.55 * ds * sf, q = {};
+    q.front = [[512 - hw, g.fb], [512 - hw, yt(sf)], [512 + hw, yt(sf)], [512 + hw, g.fb]];
+    const dl = g.dl || (corridor ? [0.70, 0.97] : [0.26, 0.68]), dr = g.dr || dl;
+    const sL = x => sf * (512 - x) / (512 - g.fl), sR = x => sf * (x - 512) / (g.fr - 512);
+    const xl1 = g.fl * dl[0], xl2 = g.fl * dl[1];
+    q.left = [[xl1, yb(sL(xl1))], [xl1, yt(sL(xl1))], [xl2, yt(sL(xl2))], [xl2, yb(sL(xl2))]];
+    const wr = IW - g.fr, xr1 = IW - wr * dr[0], xr2 = IW - wr * dr[1];
+    q.right = [[xr1, yb(sR(xr1))], [xr1, yt(sR(xr1))], [xr2, yt(sR(xr2))], [xr2, yb(sR(xr2))]];
+    return q;
+  }
+  /* 画像用の扉：板・枠・取っ手。state 1＝鍵がかかっている（錠前）、2＝開く（ほのかに光る） */
+  function doorImg(key, pts, state, t){
+    if (!state) return;
+    const open = state === 2, pulse = 0.7 + 0.3 * Math.sin(t * 3);
+    const B0 = pts[0], T0 = pts[1], T1 = pts[2], B1 = pts[3];
+    const P = (u, v) => [(1 - u) * (1 - v) * B0[0] + u * (1 - v) * B1[0] + (1 - u) * v * T0[0] + u * v * T1[0],
+                         (1 - u) * (1 - v) * B0[1] + u * (1 - v) * B1[1] + (1 - u) * v * T0[1] + u * v * T1[1]];
+    const R = (u0, v0, u1, v1) => [P(u0, v0), P(u0, v1), P(u1, v1), P(u1, v0)];
+    const body = open ? rgb(106, 74, 44) : rgb(56, 40, 30), panel = open ? rgb(126, 90, 54) : rgb(70, 50, 36);
+    poly(pts, body, rgb(16, 11, 8), 4);
+    poly(R(0.13, 0.57, 0.87, 0.94), panel, rgb(24, 16, 10), 2);
+    poly(R(0.13, 0.08, 0.87, 0.47), panel, rgb(24, 16, 10), 2);
+    const dh = Math.abs(B0[1] - T0[1]);
+    const h = P(0.8, 0.5), s = Math.max(3, dh * 0.02);
+    ctx.fillStyle = rgb(216, 182, 98); ctx.beginPath(); ctx.arc(h[0], h[1], s, 0, 7); ctx.fill();
+    if (!open){
+      const c = P(0.5, 0.52), ss = Math.max(5, dh * 0.05);
+      ctx.strokeStyle = rgb(200, 160, 74, 0.95); ctx.lineWidth = Math.max(2, ss * 0.3);
+      ctx.beginPath(); ctx.arc(c[0], c[1] - ss * 0.2, ss * 0.8, Math.PI, 0); ctx.stroke();
+      ctx.fillStyle = rgb(200, 160, 74, 0.95); ctx.fillRect(c[0] - ss, c[1] - ss * 0.2, ss * 2, ss * 1.6);
+    } else {
+      poly(pts, rgb(255, 196, 108, 0.12 + 0.18 * pulse), rgb(255, 214, 140, 0.95), 3);
+    }
+    hits.push({ key, pts, state });
+  }
+  function platePhoto(text, g, m){
+    const sf = (g.fb - g.ft) / g.H, ds = g.ds || 1;
+    const cx = m.X(512), cy = m.Y(g.fb - (2.0 * ds + 0.45) * sf), fs = Math.max(12, 0.26 * sf * m.k);
+    ctx.font = '500 ' + fs + 'px -apple-system,"Hiragino Sans","Yu Gothic",sans-serif';
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    const w = ctx.measureText(text).width + fs;
+    ctx.fillStyle = 'rgba(20,28,24,0.88)'; ctx.fillRect(cx - w / 2, cy - fs * 0.8, w, fs * 1.6);
+    ctx.strokeStyle = 'rgba(190,170,110,0.7)'; ctx.lineWidth = 2; ctx.strokeRect(cx - w / 2, cy - fs * 0.8, w, fs * 1.6);
+    ctx.fillStyle = 'rgba(235,225,190,0.95)'; ctx.fillText(text, cx, cy);
+  }
+  function darken(l){ if (l < 1){ ctx.fillStyle = 'rgba(0,0,0,' + ((1 - l) * 0.9) + ')'; ctx.fillRect(0, 0, W, H); } }
+  function drawRoomImg(v, t, l, k){
+    const g = geoOf(k), m = mapper(g, 1);
+    paintPhoto(k, m); hits = [];
+    const q = doorQuads(g, false), dr = v.doors || {};
+    ['right', 'left', 'front'].forEach(n => { if (dr[n]) doorImg(n, q[n].map(p => [m.X(p[0]), m.Y(p[1])]), dr[n], t); });
+    platePhoto(v.name || '', g, m);
+    darken(l);
+  }
+  function drawCorridorImg(v, t, l, k){
+    const g = geoOf(k), p = v.walk == null ? 1 : v.walk, ease = 1 - Math.pow(1 - p, 1.7);
+    const z = 1 + ((g.zoom || 1.8) - 1) * ease, bob = p < 1 ? 1 : 0;
+    const m = mapper(g, z, Math.sin(p * 58) * W * 0.003 * bob, Math.sin(p * 92) * H * 0.007 * bob);
+    paintPhoto(k, m); hits = [];
+    const q = doorQuads(g, true), dr = v.doors || {};
+    const dState = p < 1 ? (x => x ? 1 : 0) : (x => x);
+    ['right', 'left', 'front'].forEach(n => { if (dr[n]) doorImg(n, q[n].map(pt => [m.X(pt[0]), m.Y(pt[1])]), dState(dr[n]), t); });
+    if (fx.shadow > 0){
+      const a = fx.shadow, sf = (g.fb - g.ft) / g.H, hx = 512 + 0.08 * sf, hy = g.fb - 1.55 * sf, r = 0.11 * sf;
+      const X = m.X, Y = m.Y, col = 'rgba(0,0,0,' + (0.95 * a) + ')';
+      ctx.fillStyle = col; ctx.beginPath(); ctx.arc(X(hx), Y(hy), r * m.k, 0, 7); ctx.fill();
+      poly([[X(hx - 0.2 * sf), Y(hy + 0.1 * sf)], [X(hx + 0.2 * sf), Y(hy + 0.1 * sf)], [X(hx + 0.26 * sf), Y(g.fb)], [X(hx - 0.26 * sf), Y(g.fb)]], col);
+      ctx.fillStyle = 'rgba(255,255,255,' + (0.5 * a) + ')';
+      ctx.beginPath(); ctx.arc(X(hx) - r * m.k * 0.35, Y(hy), r * m.k * 0.12, 0, 7); ctx.arc(X(hx) + r * m.k * 0.35, Y(hy), r * m.k * 0.12, 0, 7); ctx.fill();
+    }
+    darken(l);
+  }
+  function drawCover(k, z){
+    const sc = Math.max(W / IW, H / IH) * z, w = IW * sc, h = IH * sc;
+    ctx.fillStyle = '#000'; ctx.fillRect(0, 0, W, H);
+    ctx.drawImage(photo[k].im, (W - w) / 2, (H - h) / 2, w, h);
+  }
+
   function frame(){
     requestAnimationFrame(frame);
     if (!W) resize();
@@ -269,12 +407,12 @@ const Scenes = (function(){
     P.f = Math.min(H * 0.92, W * 0.8); P.cx = W / 2; P.cy = H * 0.46;
     if (!v || v.kind === 'title') drawTitle(t);
     else {
-      let l = 1;
+      let l = 1; photoMode = false;
       if (fx.flickerUntil > now) l = Math.random() < 0.5 ? 0.25 : 0.9; else l = 0.92 + 0.08 * Math.sin(t * 9) * Math.random();
       if (v.kind === 'exit') drawExit(t);
       else if (v.kind === 'room') drawRoom(v, t, l);
       else drawCorridor(v, t, l);
-      vignette(v.kind === 'exit' ? 0.2 : 0.78);
+      vignette(v.kind === 'exit' ? 0.2 : (photoMode ? 0.5 : 0.78));
       if (fx.blackUntil > now){ ctx.fillStyle = 'rgba(0,0,0,0.96)'; ctx.fillRect(0, 0, W, H); }
     }
     ctx.restore();
