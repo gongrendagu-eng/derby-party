@@ -136,7 +136,10 @@ const REASON={gold:'ゴールドが足りません',prep:'準備中はできま�
   crystal:'クリスタルのすぐ近くには置けません',deck:'そのカードは持っていません',mmax:`金鉱はもう最大(${MINE.max}つ)です`,mfar:'金鉱は陣地の前のほう(赤くないところ)にだけ置けます',mcore:'金鉱はクリスタルのまわり(3×3マス)にだけ置けます',
   own:'もう自分の陣地です',core:'相手のクリスタルのまわり(3×3マス)はうばえません',adj:'自分の陣地のとなりのマスだけ取れます',bld:'相手のタワー・壁・金鉱があるマスは、こわしてからでないと取れません',role:'陣地を取るのは工兵の仕事です',spot:'そこにはクリスタルを置けません',over:'試合は終わりました',
   dead:'クリスタルがこわれたので操作できません',wait:'狙う相手はまだ変えられません',noitem:'いまアイテムは出ていません',already:'回収隊はもう向かっています',bad:'そのチームは狙えません',range:'そこには置けません',
-  x:'できませんでした',type:'できませんでした',tcap:'これ以上タワーを置けません'};
+  x:'できませんでした',type:'できませんでした',tcap:'これ以上タワーを置けません',dcap:'ドラゴンは同時に1体までです(いまのドラゴンが倒れたら出せます)'};
+// 新ルールでは、金鉱・タワーの上限が陣地の広さで決まる
+Object.defineProperty(REASON,'mmax',{get:()=>SIM.BAL.mineTerr>0?`金鉱は陣地${SIM.BAL.mineTerr}マスにつき1つまでです(最大${SIM.BAL.mineMax}つ)。陣地を広げると増やせます`:`金鉱はもう最大(${MINE.max}つ)です`});
+Object.defineProperty(REASON,'tcap',{get:()=>SIM.BAL.towerPer>0?`タワーは陣地${SIM.BAL.towerPer}マスにつき1つまでです(壁・障害物は別)。工兵が陣地を広げると増やせます`:'これ以上タワーを置けません'});
 
 /* =========================================================
    描画(先生のPC・iPad・観戦で共通)
@@ -397,7 +400,8 @@ if(MG.qs.get('mg')&&MG.qs.get('view')) viewMain(); else if(MG.qs.get('mg')) padM
    ========================================================= */
 let HOST=null, SESS=null, CI=null, CB={}, TB='', G=null, HCTX=null;
 const CFG_KEY='mg.tb.cfg';
-const C=(()=>{ let c={}; try{ c=JSON.parse(localStorage.getItem(CFG_KEY))||{}; }catch(e){} return {fee:c.fee!=null?c.fee:50,map:c.map||'random',tmode:['auto','manual','self'].includes(c.tmode)?c.tmode:'auto',cpu:c.cpu!=null?c.cpu:1,spot:SPOT_RULES.includes(c.spot)?c.spot:TERR.rule}; })();
+const C=(()=>{ let c={}; try{ c=JSON.parse(localStorage.getItem(CFG_KEY))||{}; }catch(e){} return {fee:c.fee!=null?c.fee:50,map:c.map||'random',tmode:['auto','manual','self'].includes(c.tmode)?c.tmode:'auto',cpu:c.cpu!=null?c.cpu:1,spot:SPOT_RULES.includes(c.spot)?c.spot:TERR.rule,bal:SIM.RULE_KEYS.includes(c.bal)?c.bal:'new'}; })();
+SIM.setRule(C.bal);   // ルール(新ルール/今までのルール)。iPadは届いた st.bal に合わせる
 const saveCfg=()=>{ try{ localStorage.setItem(CFG_KEY,JSON.stringify(C)); }catch(e){} };
 const M={ph:'lobby',team:{},role:{},deck:{},slot:{},paid:{},pool:0,res:null,got:{},map:'forest',seed:1,spot:{},busy:false};
 // ロビーのマップ(クリスタルを置ける場所の判定に使う)
@@ -508,7 +512,7 @@ function writeMe(sid){
   HOST.be.set(TB+'/me/'+v,{ph:M.ph,team:t,role:M.role[sid]||'',deck:M.deck[sid]||'',slot:M.slot[sid]!=null?M.slot[sid]:-1,b:bal(sid),paid:M.paid[sid]||0,got:M.got[sid]||0,t:now()}).catch(()=>{});
 }
 function stDoc(){
-  const d={ph:M.ph,map:M.map,seed:M.seed,fee:Math.max(0,Math.floor(+C.fee||0)),prep:TEAM_CFG.prep,tl:SIM.TIME_LIMIT,pool:M.pool,t:now(),rule:C.spot,tm:C.tmode};
+  const d={ph:M.ph,map:M.map,seed:M.seed,fee:Math.max(0,Math.floor(+C.fee||0)),prep:TEAM_CFG.prep,tl:SIM.TIME_LIMIT,pool:M.pool,t:now(),rule:C.spot,tm:C.tmode,bal:C.bal};
   if(G&&G.terr&&M.ph!=='lobby') d.cr=G.terr.core.map(k=>k.slice());
   else { d.cr=lobbyCr(); d.sp=[0,1,2,3].map(t=>spotOK(t,M.spot[t])?1:0); }
   d.n=[0,1,2,3].map(t=>membersOf(t).length);
@@ -524,7 +528,8 @@ function teamDoc(t){
     d.tg=tm.target; d.tn=Math.max(0,Math.ceil(tm.tgtNext-G.t)); d.mn=SIM.mineCount(cp); d.mc=SIM.mineCost(cp); d.inc=Math.round(SIM.teamIncome(t)*10)/10;
     d.hu={}; ROLES.forEach(r=>{ d.hu[r]=rp(r).human?1:0; });
     d.cour=G.units.some(u=>u.cour&&u.team===t&&!u.dead)?1:0; d.al=tm.alive?1:0;
-    if(G.terr){ d.bk=SIM.blockCount(t); d.tc=TERR.base+TERR.step*Math.max(0,d.bk-9); } }
+    if(G.terr){ d.bk=SIM.blockCount(t); d.tc=TERR.base+TERR.step*Math.max(0,d.bk-9); }
+    d.mm=SIM.mineMax(t); if(SIM.BAL.towerPer>0){ d.tw=SIM.capTowerCount(t); d.tcp=SIM.teamTowerCap(t); } }
   return d;
 }
 function pubLobby(){ HOST.be.set(TB+'/st',stDoc()).catch(()=>{}); [0,1,2,3].forEach(t=>HOST.be.set(TB+'/tm/'+t,teamDoc(t)).catch(()=>{})); }
@@ -609,7 +614,9 @@ function renderLobby(side){
       <span>参加料</span><input id="fee" type="number" min="0" step="10" value="${esc(fee)}">
       <span>マップ</span><select id="map"><option value="random"${C.map==='random'?' selected':''}>おまかせ(ランダム)</option>${MAP_ORDER.map(k=>`<option value="${k}"${C.map===k?' selected':''}>${MAPS[k].label}</option>`).join('')}</select>
       <span>クリスタル</span><select id="spot">${SPOT_RULES.map(k=>`<option value="${k}"${C.spot===k?' selected':''}>${SPOT_RULE_NAMES[k]}</option>`).join('')}</select>
+      <span>ルール</span><select id="bal">${SIM.RULE_KEYS.map(k=>`<option value="${k}"${C.bal===k?' selected':''}>${SIM.RULE_NAMES[k]}</option>`).join('')}</select>
       <span>CPUの強さ</span><select id="cpu">${['よわい','ふつう','つよい'].map((x,i)=>`<option value="${i}"${+C.cpu===i?' selected':''}>${x}</option>`).join('')}</select></div>
+      <p class="note"><b>${SIM.RULE_NAMES[C.bal]}</b>:${SIM.RULE_DESC[C.bal]}。うまくいかないときは「今までのルール」にもどせます。</p>
       <p class="note">クリスタルの場所は、各チームの司令塔がiPadで決めます(決めなかったチームはランダム)。まわりの3×3マスが最初の陣地で、工兵がゴールドでとなりのマスを広げます。</p>
       <p class="note">参加料の合計 <b>${yen(pool)}枚</b> を、1位60%・2位30%・3位10%・4位0% でチームに配り、チームの中で同じ枚数ずつ分けます(人のいるチームだけで順位を数えます)。${short.length?`<br>参加料に足りない ${short.length}人 は、持っている分だけ払います。`:''}</p>
       <button class="btn pri big" id="go" ${inT.length?'':'disabled'}>試合をはじめる(6分)</button>
@@ -626,6 +633,7 @@ function renderLobby(side){
   $('#fee').onchange=e=>{ C.fee=Math.max(0,Math.floor(+e.target.value||0)); saveCfg(); lobbyDirty=panelDirty=true; };
   $('#map').onchange=e=>{ C.map=e.target.value; saveCfg(); newPreview(); panelDirty=true; };
   $('#cpu').onchange=e=>{ C.cpu=+e.target.value; saveCfg(); };
+  $('#bal').onchange=e=>{ C.bal=SIM.setRule(e.target.value); saveCfg(); pubLobby(); lobbyDirty=panelDirty=true; };
   $('#spot').onchange=e=>{ C.spot=e.target.value; saveCfg(); M.spot={}; lobbyDirty=panelDirty=true; };
   $('#go').onclick=startMatch;
   side.querySelectorAll('[data-st]').forEach(b=>b.onclick=()=>{ if(C.tmode==='auto'){ C.tmode='manual'; saveCfg(); } setTeam(b.dataset.st,+b.dataset.t); });
@@ -664,7 +672,7 @@ async function startMatch(){
     M.paid={}; M.pool=0; M.got={};
     for(const s of inT){ let p=Math.min(fee,bal(s)); if(p>0){ try{ await moveMedals(s,-p); }catch(e){ p=0; } } M.paid[s]=p; M.pool+=p; }
     if(NORMAL) await HOST.be.set(HOST.S+'/tbhold',M.paid).catch(()=>{}); else await saveCB({tb:{fee:M.paid,at:now()}});
-    G=SIM.newGame({mode:'team',map:M.map,seed:M.seed,prep:TEAM_CFG.prep,cpuLevel:clamp(+C.cpu||0,0,2),decks,humans,spotRule:C.spot,spots:[0,1,2,3].map(t=>spotOK(t,M.spot[t])?M.spot[t]:null)});
+    G=SIM.newGame({mode:'team',map:M.map,seed:M.seed,prep:TEAM_CFG.prep,cpuLevel:clamp(+C.cpu||0,0,2),decks,humans,rule:C.bal,spotRule:C.spot,spots:[0,1,2,3].map(t=>spotOK(t,M.spot[t])?M.spot[t]:null)});
     G.zones=[0,4,8,12].map(i=>G.L.zones[i]);
     M.ph='play'; M.res=null; acc=0; lastMsgT=-1;
     people().forEach(writeMe); HOST.be.set(TB+'/st',stDoc()).catch(()=>{}); lobbyDirty=panelDirty=true;
@@ -820,7 +828,7 @@ async function padMain(){
   const T=PAD.P+'/tbc/'+KEY, vk=PAD.vk(); P.T=T;
   PAD.onView(v=>{ if(!v){ location.href=PAD.indexUrl(); return; } P.view=v; herePresence(); padRender(); });
   PAD.onGames(g=>{ P.games=g||{}; P.live=!!P.games[GID]; herePresence(); padRender(); });
-  PAD.be.on(T+'/st',v=>{ const ph=P.st&&P.st.ph; P.st=v; if(needR(P.R,v)) P.R=emptyR(v); if(!v||v.ph!==ph) P.F=[]; padRender(); });
+  PAD.be.on(T+'/st',v=>{ const ph=P.st&&P.st.ph; P.st=v; if(v&&v.bal&&v.bal!==SIM.BAL.rule){ SIM.setRule(v.bal); P.lastKey=''; } if(needR(P.R,v)) P.R=emptyR(v); if(!v||v.ph!==ph) P.F=[]; padRender(); });
   PAD.be.on(T+'/me/'+vk,v=>{ const old=P.me&&P.me.team; P.me=v||null; if(P.me&&P.me.team!==old) subTeam(); padRender(); });
   PAD.be.on(T+'/f',v=>{ if(!v) return; const t=now(), o=t-v.t; P.off=P.off==null||o<P.off?o:P.off+(o-P.off)*0.01; P.F.push(decodeFrame(v)); if(P.F.length>8) P.F.shift(); });
   setInterval(()=>{ if(P.st&&P.st.ph==='play') updPlay(); },250);
@@ -864,7 +872,7 @@ function padRender(){
 function lobbyRender(){
   P.ctx=null; document.body.classList.remove('playing');
   const me=P.me, st=P.st, tm=P.tm||{roles:{}};
-  const key=JSON.stringify(['lobby',me.team,me.role,me.deck,tm.roles,st.fee,me.b,P.pick,st.rule,st.map,st.seed,st.tm,me.team===-2?st.n:0]); if(key===P.lastKey) return; P.lastKey=key; P.lctx=null;
+  const key=JSON.stringify(['lobby',me.team,me.role,me.deck,tm.roles,st.fee,me.b,P.pick,st.rule,st.map,st.seed,st.tm,me.team===-2?st.n:0,st.bal]); if(key===P.lastKey) return; P.lastKey=key; P.lctx=null;
   if(me.team===-2) return hanPick();
   if(me.team<0) return void (app.innerHTML=`<div class="pwrap"><div class="pc"><h2>あなたは観戦です</h2><p class="note">今回の試合はプロジェクターで観戦してね。参加料は払わず、メダルはそのままです(いま ${yen(me.b)}枚)。</p></div></div>`);
   const col=TC[me.team], role=me.role;
@@ -880,7 +888,7 @@ function lobbyRender(){
         return `<button class="role ${mine?'me':''} ${taken?'taken':''}" data-r="${r}" ${taken?'disabled':''}><b>${RN[r]}${mine?' ✓':taken?'(選ばれた)':''}</b><small>${ROLE_DESC[r]}</small></button>`; }).join('')}</div></div>
     ${role==='cmd'?`<div class="pc"><h2>司令塔はカードを持ちません</h2><p class="note">試合中は、チーム金庫のゴールドを前線・後衛・工兵に +10/+50/+100 で配ります。金鉱を建てる・狙う相手を決める(30秒ごと)・アイテムに回収隊を送るのも司令塔です。</p></div>`
      :''}
-    ${role==='cmd'&&st.rule&&st.rule!=='fixed'?`<div class="pc"><h2>クリスタルの場所を決める</h2><p class="note">光っている場所から1つタップしてね。まわりの3×3マスが最初の陣地になり、金鉱はその中にだけ建てられます。決めないとランダムになります。</p>
+    ${role==='cmd'&&st.rule&&st.rule!=='fixed'?`<div class="pc"><h2>クリスタルの場所を決める</h2><p class="note">光っている場所から1つタップしてね。まわりの3×3マスが最初の陣地になり${SIM.BAL.mineTerr>0?'ます':'、金鉱はその中にだけ建てられます'}。決めないとランダムになります。</p>
       <div style="position:relative;height:min(440px,60vw);border-radius:14px;overflow:hidden"><canvas id="lcv" style="position:absolute;inset:0;width:100%;height:100%;touch-action:none"></canvas></div></div>`
      :st.rule&&st.rule!=='fixed'&&role?'<div class="pc"><p class="note" style="margin:0">クリスタルの場所は、司令塔がiPadで決めます。</p></div>':''}
     ${role&&role!=='cmd'?`<div class="pc"><h2>3枠を選ぶ(${P.pick.length}/3)${done?' <small style="color:#7be07b">決定ずみ</small>':''}</h2>
@@ -939,12 +947,12 @@ function playRender(){
   else if(role==='front') side=`<div class="money"><span>前線のゴールド</span><b id="wal">0</b></div><h4>タップで出撃(自分のクリスタルから)</h4><div class="cards">${deck.atk.map(k=>card(k)).join('')}</div>
     <div class="selm" id="tgtInfo"></div>`;
   else if(role==='back'||role==='eng') side=`<div class="money"><span>${RN[role]}のゴールド</span><b id="wal">0</b></div>${role==='eng'?`<h4>陣地を広げる(となりのマス)</h4><div class="cards"><button class="card" data-c="claim"><b style="font-size:30px;line-height:58px">🚩</b><b>陣地を取る</b><i data-cost="claim">-</i></button></div>
-    <p class="note" style="margin:2px">いま <b id="bkN">9</b>マス。1マス取るごとに少しずつ高くなります。相手のマスは2倍の値段で、半分は相手のチームに入ります。相手のクリスタルのまわりと、建物があるマスは取れません。</p>`:''}<h4>カードを選んで、自分の陣地をタップ</h4><div class="cards">${deck.def.map(k=>card(k)).join('')}</div>
+    <p class="note" style="margin:2px">いま <b id="bkN">9</b>マス。1マス取るごとに少しずつ高くなります。${SIM.BAL.blockInc>0?`<b>最初の9マスより多い分は、1マスにつき収入+${SIM.BAL.blockInc}G/秒</b>。後衛のタワーと金鉱を置ける数も増えます。`:''}相手のマスは2倍の値段で、半分は相手のチームに入ります。相手のクリスタルのまわりと、建物があるマスは取れません。</p>`:''}${role==='back'&&SIM.BAL.towerPer>0?`<p class="note" style="margin:2px" id="twN"></p>`:''}<h4>カードを選んで、自分の陣地をタップ</h4><div class="cards">${deck.def.map(k=>card(k)).join('')}</div>
     <div id="selBox"></div>`;
   else side=`<div class="money"><span>チーム金庫</span><b id="wal">0</b></div><div class="note" id="incT" style="margin:-4px 2px 6px"></div>
     <h4>ゴールドを渡す</h4>${['front','back','eng'].map(r=>`<div class="give"><span class="rl ${r}">${RN[r]}</span><span class="w" id="w_${r}">0G</span>${TEAM_CFG.give.map(a=>`<button data-g="${r}" data-a="${a}">+${a}</button>`).join('')}</div>`).join('')}
     <h4>狙う相手 <span id="tgtCd"></span></h4><div class="tgts">${[0,1,2,3].filter(t=>t!==team).map(t=>`<button data-tg="${t}" style="background:${TC[t]}">${TN[t]}</button>`).join('')}</div>
-    <h4>金鉱(クリスタルのまわり3×3に建てる)</h4><div class="cards">${card('mine')}</div>
+    <h4>${SIM.BAL.mineTerr>0?`金鉱(自分の陣地のどこでも・${SIM.BAL.mineTerr}マスにつき1つ)`:'金鉱(クリスタルのまわり3×3に建てる)'}</h4><div class="cards">${card('mine')}</div>
     <button class="wide" id="cour">アイテムに回収隊を送る(${COURIER.cost}G)</button><div id="selBox"></div>`;
   app.innerHTML=`<div class="play">
     <div class="phead"><span class="tm" style="background:${col}">${team>=0?TN[team]+'チーム':'観戦'}</span><span>${role?RN[role]:''}</span><span class="sp"></span>
@@ -988,16 +996,17 @@ function updPlay(){
   if(wal&&role){ gold=role==='cmd'?(tm.bank||0):((tm.w||{})[role]||0); wal.textContent=yen(gold); }
   app.querySelectorAll('[data-c]').forEach(b=>{ const k=b.dataset.c, cost=k==='mine'?(tm.mc||MINE.cost):k==='claim'?(tm.tc||TERR.base):(TT[k]||TRAPS[k]||UT[k]).cost;
     b.classList.toggle('on',P.sel===k); b.style.opacity=gold>=cost?1:.5;
-    if(k==='mine'){ const i=b.querySelector('[data-cost]'); if(i) i.textContent=(tm.mn||0)>=MINE.max?'最大':cost+'G'; }
+    if(k==='mine'){ const i=b.querySelector('[data-cost]'); if(i) i.textContent=(tm.mn||0)>=(tm.mm!=null?tm.mm:MINE.max)?'上限':cost+'G'; }
     if(k==='claim'){ const n=$('#bkN'); if(n) n.textContent=tm.bk||9; const i=b.querySelector('[data-cost]'); if(i) i.textContent=cost+'G〜'; } });
   if(role==='cmd'){
     ['front','back','eng'].forEach(r=>{ const e=$('#w_'+r); if(e) e.textContent=yen((tm.w||{})[r]||0)+'G'+((tm.hu||{})[r]?'':'(CPU)'); });
     app.querySelectorAll('[data-g]').forEach(b=>b.disabled=(tm.bank||0)<+b.dataset.a);
     app.querySelectorAll('[data-tg]').forEach(b=>{ b.classList.toggle('on',+b.dataset.tg===tm.tg); b.disabled=!((F?F.al:15)>>+b.dataset.tg&1)||(tm.tn>0&&+b.dataset.tg!==tm.tg); });
     const cd=$('#tgtCd'); if(cd) cd.textContent=tm.tn>0?`(あと${tm.tn}秒で変えられる)`:'(いま変えられる)';
-    const it=$('#incT'); if(it) it.textContent=`収入 ${tm.inc||0}G/秒 ・ 金鉱 ${tm.mn||0}/${MINE.max} ・ 陣地 ${tm.bk||9}マス`;
+    const it=$('#incT'); if(it) it.textContent=`収入 ${tm.inc||0}G/秒 ・ 金鉱 ${tm.mn||0}/${tm.mm!=null?tm.mm:MINE.max} ・ 陣地 ${tm.bk||9}マス`;
     const cb=$('#cour'); if(cb){ cb.disabled=!(F&&F.it)||!!tm.cour||(tm.bank||0)<COURIER.cost; cb.textContent=tm.cour?'回収隊が向かっています':F&&F.it?`アイテムに回収隊を送る(${COURIER.cost}G)`:'アイテムが出たら回収隊を送れます'; }
   }
+  { const tn=$('#twN'); if(tn) tn.innerHTML=tm.tcp!=null?`タワー <b>${tm.tw||0}/${tm.tcp}</b>(陣地${SIM.BAL.towerPer}マスにつき1つ。壁・障害物は数えない。強化はいくらでもできる)`:''; }
   if(role==='front'){ const ti=$('#tgtInfo'); if(ti) ti.innerHTML=tm.tg>=0?`狙う相手:<b style="color:${TC[tm.tg]}">${TN[tm.tg]}チーム</b>(司令塔が決める)`:''; }
   const sb=$('#selBox');
   if(sb){ const s=P.selS!=null&&R?R.structs.find(x=>x.id===P.selS):null;
@@ -1007,7 +1016,7 @@ function updPlay(){
         const u=$('#sUp'); if(u) u.onclick=()=>act('g:up',{id:s.id}); $('#sSell').onclick=()=>act('g:sell',{id:s.id}).then(r=>{ if(r&&r.ok){ P.selS=null; updPlay(); } }); } }
     else if(sb.dataset.k){ sb.dataset.k=''; sb.innerHTML=''; } }
   const h=$('#hint'); if(h){ const pre=F&&F.g<(st.prep||30); let m='';
-    if(P.sel) m=P.sel==='mine'?'金鉱:クリスタルのまわり(黄色の枠)をタップ':P.sel==='claim'?'取りたいマスをタップ(緑=空きマス・オレンジ=相手のマス)':'置きたいマスをタップ(もう一度カードを押すとやめる)';
+    if(P.sel) m=P.sel==='mine'?(SIM.BAL.mineTerr>0?'金鉱:自分の陣地をタップ':'金鉱:クリスタルのまわり(黄色の枠)をタップ'):P.sel==='claim'?'取りたいマスをタップ(緑=空きマス・オレンジ=相手のマス)':'置きたいマスをタップ(もう一度カードを押すとやめる)';
     else if(role==='front'&&pre) m='準備中:もうすぐ出撃できます';
     else if(tm.al===0) m='クリスタルがこわれました…';
     h.hidden=!m; h.textContent=m; }
@@ -1018,7 +1027,7 @@ function padDraw(){
   frameR(R,P.F,P.off);
   const v=padView(), t=P.me?P.me.team:-1;
   const sel=P.selS!=null?R.structs.find(x=>x.id===P.selS):null;
-  drawWorld(c,R,v,c.W,c.H,{hi:t>=0?t:null,core:P.sel==='mine'?t:null,claim:P.sel==='claim'?{list:claimable(R,t),price:(P.tm&&P.tm.tc)||TERR.base}:null,sel});
+  drawWorld(c,R,v,c.W,c.H,{hi:t>=0?t:null,core:P.sel==='mine'&&!(SIM.BAL.mineTerr>0)?t:null,claim:P.sel==='claim'?{list:claimable(R,t),price:(P.tm&&P.tm.tc)||TERR.base}:null,sel});
   const ms=(P.st&&P.st.ms||[]).filter(m=>R.t-m.t<4).slice(-2); let y=22; for(const m of ms){ otxt(c,m.text,c.W/2,y,15,m.col||'#fff'); y+=22; }
   if(P.st&&P.st.ph==='play'&&P.F.length&&P.F[P.F.length-1].g<(P.st.prep||30)){ otxt(c,'準備 '+fmtTime((P.st.prep||30)-P.F[P.F.length-1].g)+' ・ いまのうちに置こう',c.W/2,c.H-70,26,'#ffd23f'); }
 }
