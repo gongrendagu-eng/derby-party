@@ -1039,7 +1039,8 @@ function unitTags(u){
     +(u.defend&&S.cur.B.anim?t('ぼうぎょ','#8ac4ff'):'');
 }
 // 縦型：モンスター1体の行（絵のすぐ横に名前・HP・MP・状態）
-function vRow(u,rev){
+// noNum：観戦中の生徒のiPadでは HP・MP の数字を出さず、バーだけ
+function vRow(u,rev,noNum){
   const an=S.cur.B.anim, hp=u.dhp!=null?u.dhp:u.hp, mp=u.dmp!=null?u.dmp:u.mp, dead=hp<=0, low=!dead&&hp/u.maxhp<0.25;
   const hit=an&&an.hits.find(h=>h.uid===u.uid);
   const cls='vrow'+(rev?' rev':'')+(dead?' dead':'')+(an&&an.actor===u.uid?' act':'')+(hit&&(hit.v<0)?' hit hitbox':hit&&hit.v>0?' healbox':'');
@@ -1049,14 +1050,14 @@ function vRow(u,rev){
   img+='</div>';
   const nc=dead?'#ff5555':low?'#ffb347':'#fff';
   return '<div class="'+cls+'">'+img+'<div class="vinfo"><div class="vname"><span style="color:'+nc+';font-size:'+nameFs(u.name,20,190)+'px">'+esc(u.name)+'</span>'+(dead?'<span style="color:#ff5555;font-size:15px">しに</span>':'')+(u.ex?'<span class="buf" style="font-size:12px">借り</span>':'')+unitTags(u)+'</div>'
-    +'<div class="vbar"><b style="color:#3ddc84">H</b>'+barHtml(hp,u.maxhp,hpCol(hp,u.maxhp))+'<span>'+Math.max(0,hp)+'/'+u.maxhp+'</span></div>'
-    +'<div class="vbar m"><b style="color:#4da6ff">M</b>'+barHtml(dead?0:mp,u.maxmp,'#4da6ff')+'<span>'+(dead?0:mp)+'/'+u.maxmp+'</span></div></div></div>';
+    +'<div class="vbar"><b style="color:#3ddc84">H</b>'+barHtml(hp,u.maxhp,hpCol(hp,u.maxhp))+(noNum?'':'<span>'+Math.max(0,hp)+'/'+u.maxhp+'</span>')+'</div>'
+    +'<div class="vbar m"><b style="color:#4da6ff">M</b>'+barHtml(dead?0:mp,u.maxmp,'#4da6ff')+(noNum?'':'<span>'+(dead?0:mp)+'/'+u.maxmp+'</span>')+'</div></div></div>';
 }
-function vSide(side){
+function vSide(side,noNum){
   const P=S.cur, B=P.B, g=P.playing[side], c=GCOL[g];
   const alive=B.sides[side].filter(u=>(u.dhp!=null?u.dhp:u.hp)>0).length;
   const head=side===0?'<span>グループ'+GROUPS[g]+'</span><small>のこり '+alive+'体</small>':'<small>のこり '+alive+'体</small><span>グループ'+GROUPS[g]+'</span>';
-  return '<div class="vside" style="border-color:'+c+'"><div class="vhead" style="background:'+c+'">'+head+'</div><div class="vrows">'+B.sides[side].map(u=>vRow(u,side===1)).join('')+'</div></div>';
+  return '<div class="vside" style="border-color:'+c+'"><div class="vhead" style="background:'+c+'">'+head+'</div><div class="vrows">'+B.sides[side].map(u=>vRow(u,side===1,noNum)).join('')+'</div></div>';
 }
 // まん中：だれが → だれに（技の名前とダメージ）
 function vCenter(){
@@ -1082,9 +1083,9 @@ function vCenter(){
   }
   return h+'</div></div>';
 }
-function battleCore(){
+function battleCore(noNum){
   const P=S.cur, B=P.B;
-  let h='<div class="vb">'+vSide(0)+vCenter()+vSide(1)+'</div>';
+  let h='<div class="vb">'+vSide(0,noNum)+vCenter()+vSide(1,noNum)+'</div>';
   let extra='';
   if(B.phase==='input'){ const left=Math.max(0,Math.ceil((B.deadline-Date.now())/1000)); const done=B.need.filter(id=>B.got[id]).length; extra='\n<span class="y">入力 '+done+' / '+B.need.length+' 人　のこり '+left+'秒</span>'; }
   h+='<div class="row" style="margin-top:12px;align-items:stretch"><div class="w msg" style="flex:1">'+msgHtml(B.msg)+extra+'</div>'+betBox()+'</div>';
@@ -1321,7 +1322,7 @@ function padBattle(s){
     h+='<div class="field padfield" style="margin-top:8px;background-image:url(mb-assets/bg/bg_arena.webp);justify-content:center"><div class="line">'+B.sides[1-side].map(u=>monHtml(u,180,targeting&&padUI.need==='foe'&&u.hp>0?'on':false)).join('')+'</div></div>';
   } else {
     // 出番のない人：プロジェクターと同じ画面
-    h+='<div style="margin-top:8px">'+battleCore()+'</div>';
+    h+='<div style="margin-top:8px">'+battleCore(true)+'</div>';
     if(S.phase==='result'){ const bet=P.bets[ME]; if(bet) h+='<div class="w msg" style="margin-top:8px;min-height:0">賭け：'+(bet.pay?bet.pay+'枚 もどってきた！':'はずれ…')+'</div>'; }
     return h;
   }
