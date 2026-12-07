@@ -124,7 +124,7 @@ const NAMES=[null,
 ['ハヤヒナ','ナガレボシハヤブサ','スイセイハヤブサ'],['コガラス','カゲガラス','カゲニンジャガラス'],['コウマ','カゼノハクバ','ツバサノハクバ'],['トケイノセイ','トケイマジン','トキアヤツリ'],['コクジラ','セイザクジラ','ヨゾラクジラ'],['テカガミ','カガミマジン','カガミノジョオウ'],
 ['ニジヒナ','ニジドリ','ニジホウオウ'],['コジカ','サクラジカ','サクラシュゴジュウ'],['ヒカリドラコ','ヒカリリュウ','ソウセイリュウ']];
 function typeOf(sp){ if(sp<=35) return Math.floor((sp-1)/7); return Math.floor((sp-36)/3); }
-function imgOf(sp,st){ return 'mb-assets/mon/mon_'+String(sp).padStart(2,'0')+'_'+(st+1)+'.webp'; }
+function imgOf(sp,st){ return 'mb-assets/mon/mon_'+String(sp).padStart(2,'0')+'_'+(st===3?'3b':st+1)+'.webp'; }
 // じゅもん・とくぎ（名前はオリジナル）
 // k: phys=とくぎ（こうげき） spell=じゅもん（かしこさ） heal=回復 buff=味方の能力アップ debuff=相手の能力ダウン
 // tg: one=相手1体 all=相手全体 ally=味方1体 allies=味方全員 / sp=すばやさも少し計算に入る / hits=回数 / recoil=反動 / first=先に動く
@@ -275,12 +275,53 @@ function gain(m,stat,v){
   add=Math.min(add,CAP[stat]-m.s[stat]); if(add<=0) return 0;
   m.g+=v; m.s[stat]+=add; return add;
 }
+// 進化先の分岐（2回目の進化で、生徒が2つの姿から選ぶ）。st:3 が もう1つの最終の姿（絵は mon_番号_3b）
+// up：進化のときに多めに上がる能力、fam：新しく覚えられるようになる系統、res：つよくなる耐性
+const BRANCH={
+ 1:{n:'ヨウガンリュウ',up:['def','hp'],fam:'guard',res:'fire'},
+ 4:{n:'ヒョウガロウ',up:['int','mp'],fam:'ice',res:'ice'},
+ 6:{n:'オニノジュジュツシ',up:['int','mp'],fam:'weak',res:'seal'},
+ 8:{n:'ジェットガメ',up:['spd','atk'],fam:'speed',res:'wind'},
+ 10:{n:'ヤイバガニ',up:['atk','spd'],fam:'power'},
+ 14:{n:'ハナノセイレイ',up:['int','mp'],fam:'heal'},
+ 16:{n:'ツキノミコウサギ',up:['int','mp'],fam:'guard'},
+ 17:{n:'キュウビノケンシ',up:['atk','spd'],fam:'fire',res:'fire'},
+ 21:{n:'ヒビキコウモリ',up:['int','mp'],fam:'wind',res:'wind'},
+ 22:{n:'カリュウドフクロウ',up:['spd','atk'],fam:'speed'},
+ 26:{n:'ケンシネコ',up:['atk','spd'],fam:'power'},
+ 27:{n:'ライウンクラゲ',up:['def','hp'],fam:'thunder',res:'thunder'},
+ 29:{n:'ヨロイリュウ',up:['def','hp'],fam:'guard'},
+ 30:{n:'コオリマドウペンギン',up:['int','mp'],fam:'ice',res:'ice'},
+ 34:{n:'ガマセンニン',up:['int','mp'],fam:'heal'}
+};
+for(const k in BRANCH) NAMES[k][3]=BRANCH[k].n;
+const TYPE_UP=[['atk','spd'],['def','hp'],['spd','atk'],['int','mp'],['atk','def']];
+// 選べる2つの姿：a＝今までの最終の姿、b＝もう1つの姿
+function evoChoices(m){
+  const B=BRANCH[m.sp]; if(!B) return null;
+  const fa=FAM_BY_TYPE[typeOf(m.sp)].find(f=>!famOf(m).includes(f));
+  return [{k:'a',st:2,n:NAMES[m.sp][2],up:TYPE_UP[typeOf(m.sp)],fam:fa||null,res:null},{k:'b',st:3,n:B.n,up:B.up,fam:famOf(m).includes(B.fam)?null:B.fam,res:B.res||null}];
+}
+function doEvolve(m,c,log){
+  const old=monName(m); m.st=c?c.st:m.st+1; delete m.evoPick;
+  for(const k of STAT_KEYS){ let v=k==='hp'?9:3; if(c&&c.up.includes(k)) v+=k==='hp'?12:4; m.s[k]=Math.min(CAP[k],m.s[k]+v); }
+  log.push('★'+old+'は '+speciesName(m)+'に しんかした！'); log.evo=true;
+  normMon(m);
+  if(c&&c.fam&&!m.fam.includes(c.fam)){ m.fam.push(c.fam); log.push('「'+FAM[c.fam].n+'」の技を おぼえられるように なった！'); }
+  if(c&&c.res&&m.res[c.res]<2){ m.res[c.res]++; log.push(monName(m)+'は '+RES_JP[c.res]+'に '+(m.res[c.res]>=2?'とても つよく なった！':m.res[c.res]>0?'つよく なった！':'よわく なくなった！')); }
+  else { const cc=RES_KEYS.filter(k=>m.res[k]<2); if(cc.length){ const k=pick(cc); m.res[k]++; log.push(monName(m)+'は '+RES_JP[k]+'に '+(m.res[k]>=2?'とても つよく なった！':m.res[k]>0?'つよく なった！':'よわく なくなった！')); } }
+}
+// 選ばなかった人・CPU：多めに上がる能力が、今いちばん伸びているほうを選ぶ
+function autoEvoPick(m,log){
+  const cs=evoChoices(m); if(!cs){ delete m.evoPick; return; }
+  const sc=c=>c.up.reduce((a,k)=>a+(k==='hp'?m.s[k]/3:k==='mp'?m.s[k]/1.5:m.s[k]),0);
+  doEvolve(m,sc(cs[1])>sc(cs[0])?cs[1]:cs[0],log||[]);
+}
 function checkEvo(m,log){
+  if(m.evoPick) return;
   while(m.st<2 && m.g>=EVO[m.st]){
-    const old=monName(m); m.st++;
-    for(const k of STAT_KEYS) m.s[k]=Math.min(CAP[k],m.s[k]+(k==='hp'?9:3));
-    log.push('★'+old+'は '+speciesName(m)+'に しんかした！'); log.evo=true;
-    normMon(m); { const c=RES_KEYS.filter(k=>m.res[k]<2); if(c.length){ const k=pick(c); m.res[k]++; log.push(monName(m)+'は '+RES_JP[k]+'に '+(m.res[k]>=2?'とても つよく なった！':m.res[k]>0?'つよく なった！':'よわく なくなった！')); } }
+    if(m.st===1 && BRANCH[m.sp]){ m.evoPick=true; log.push('★'+monName(m)+'の からだが ひかりだした！ どちらの すがたに しんかするか えらぼう'); log.evo=true; return; }
+    doEvolve(m,null,log);
   }
 }
 function learnRandom(m,strong){
@@ -314,6 +355,7 @@ function doAction(stu,d){
   const m=stu.mons[d.m];
   const log=[];
   if(d.a!=='egg' && !m) return {err:'モンスターがいません'};
+  if(m && m.evoPick && d.a!=='egg') return {err:'さきに しんかの すがたを えらんでね'};
   if((d.a==='train_n'||d.a==='train_h'||d.a.startsWith('adv')) && m.inj>0) return {err:'けがをしています。休むと治ります'};
   if(d.a==='breed'){
     if(stu.mons.length<2) return {err:'配合には2体いります'};
@@ -388,6 +430,7 @@ function cpuTrain(stu){
     else if(stu.medal>60) a=RNG()<0.75?'train_n':(stu.acts>=2?'practice':'train_n');
     else a=stu.medal>=10?'adv1':'rest';
     const t=m.s; const stat=pick(['hp','atk','def','spd','int','atk','hp']);
+    if(m.evoPick){ autoEvoPick(m); continue; }
     const r=doAction(stu,{m:mi,a,stat});
     if(r.err) { if(doAction(stu,{m:mi,a:'rest'}).err) break; }
   }
@@ -590,6 +633,10 @@ function handle(sid,a,d){
     if(S.students.filter(x=>x.grp===g&&x.picked&&!x.absent&&x!==s).length>=grpCap()) return 'グループ'+GROUPS[g]+'は もういっぱいです';
     s.grp=g; s.picked=true; save(); sync(); return 'グループ'+GROUPS[g]+'に はいった！';
   }
+  if(a==='evopick' && S.phase==='train'){
+    const m=s.mons[d.m]; if(!m||!m.evoPick) return; const c=(evoChoices(m)||[]).find(x=>x.k===d.k); if(!c) return;
+    const log=[]; doEvolve(m,c,log); s.log=log; playBgmOnce('evolve'); save(); sync(); return log.join('\n');
+  }
   if(a==='rename'){ const m=s.mons[d.m]; if(!m) return; const nm=String(d.name||'').replace(/[<>&"]/g,'').trim().slice(0,8); m.nick=nm; m.needName=false; save(); sync(); return nm?('「'+nm+'」と なづけた！'):''; }
   if(a==='act' && S.phase==='train'){
     const r=doAction(s,d);
@@ -648,6 +695,7 @@ function buildMatches(){
   return [{p:[g[0],g[1]],label:'準決勝1'},{p:[g[2],g[3]],label:'準決勝2'}];
 }
 function finishTraining(){
+  for(const s of S.students) for(const m of s.mons) if(m.evoPick) autoEvoPick(m);
   if(!REAL) for(const s of S.students) if(!s.human && !s.absent) cpuTrain(s);
   S.matches=buildMatches(); S.mi=-1; S.stand=[0,1,2,3].map(()=>({w:0,l:0,hp:0}));
   save(); nextMatch();
@@ -824,7 +872,7 @@ function statusBox(u,me,clickable){
    +(hit&&hit.miss?'<div class="num" style="top:20%;font-size:20px;color:#8ac4ff">ミス</div>':'')
    +(hit&&hit.v?'<div class="num" style="top:20%;font-size:26px;color:'+(hit.v>0?'#5ee08a':'#ff5a5a')+'">'+(hit.v>0?'+'+hit.v:hit.v)+'</div>':'')
    +'<div style="font-size:12px" class="'+(u.ex?'y':gcls(S.cur.playing[u.side]))+'">'+GROUPS[S.cur.playing[u.side]]+(u.ex?'（借り）':'')+(me?' あなた':'')+'</div>'
-   +'<div style="display:flex;align-items:center;gap:4px;color:'+(dead?'#ff5555':low?'#ffb347':'#fff')+'"><img src="'+(u.icon||imgOf(u.sp,u.st))+'" style="width:28px;height:26px;object-fit:contain;flex:none'+(dead?';opacity:.3':'')+'"><span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+esc(u.name)+'</span></div>'
+   +'<div style="display:flex;align-items:center;gap:4px;color:'+(dead?'#ff5555':low?'#ffb347':'#fff')+'"><img src="'+(u.icon||imgOf(u.sp,u.st))+'" style="width:28px;height:26px;object-fit:contain;flex:none'+(dead?';opacity:.3':'')+'"><span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:'+nameFs(u.name,16,140)+'px">'+esc(u.name)+'</span></div>'
    +(tags?'<div style="line-height:1.1">'+tags+'</div>':'')
    +'<div>H '+String(hp).padStart(3,' ')+'</div>'+barHtml(hp,u.maxhp,hpCol(hp,u.maxhp))
    +'<div>'+(dead?'しに':'M '+String(u.mp).padStart(3,' '))+'</div>'+barHtml(dead?0:u.mp,u.maxmp,'#4da6ff')
@@ -839,7 +887,7 @@ function monHtml(u,size,clickable,mine){
   if(hit&&hit.v) inner+='<div class="num" style="color:'+(hit.v>0?'#5ee08a':'#ff5a5a')+'">'+(hit.v>0?'+'+hit.v:-hit.v)+'</div>';
   if(hit&&hit.miss) inner+='<div class="num" style="color:#8ac4ff;font-size:22px">ミス</div>';
   const cls='mon'+(dead?' dead':'')+(an&&an.actor===u.uid?' act':'')+(hit&&hit.v<0?' shake':'')+(hit&&hit.miss?' dodge':'')+(an&&an.dead===u.uid?' blink':'');
-  return '<div class="'+cls+'"'+(clickable?' data-tgt="'+u.uid+'" style="cursor:pointer;outline:'+(clickable==='on'?'3px solid #ffe066':'none')+';border-radius:10px"':'')+'>'+inner+'<span style="font-size:14px;'+(mine?'color:#ffe066':'')+'">'+(mine?'▶':'')+esc(u.name)+'</span></div>';
+  return '<div class="'+cls+'"'+(clickable?' data-tgt="'+u.uid+'" style="cursor:pointer;outline:'+(clickable==='on'?'3px solid #ffe066':'none')+';border-radius:10px"':'')+'>'+inner+'<span style="font-size:'+nameFs(u.name,14,150)+'px;white-space:nowrap;'+(mine?'color:#ffe066':'')+'">'+(mine?'▶':'')+esc(u.name)+'</span></div>';
 }
 function betBox(){
   const P=S.cur; const sums=[0,0]; for(const b of Object.values(P.bets)) sums[b.side]+=b.amt; const pool=sums[0]+sums[1];
@@ -910,6 +958,8 @@ function hostParty(){
   return h;
 }
 const GCOL=['#ff6b6b','#5aa9ff','#3ddc84','#ffe066'];
+// 長い名前は文字を小さくして、切れないようにする
+function nameFs(name,base,w){ const n=Math.max(1,[...String(name||'')].length); return Math.max(10,Math.min(base,Math.floor(w/n))); }
 function unitTags(u){
   const bf=u.dbuf||u.buf||{}, df=u.ddbf||u.dbf||{}, t=(l,c)=>'<span class="buf'+(c?' down':'')+'" style="font-size:13px'+(c&&c!==1?';color:'+c+';border-color:'+c:'')+'">'+l+'</span>';
   return ['atk','def','spd'].map(k=>(bf[k]>0?t(STAT_JP[k]+'↑'):'')+(df[k]>0?t(STAT_JP[k]+'↓',1):'')).join('')
@@ -927,7 +977,7 @@ function vRow(u,rev){
   if(hit&&hit.miss) img+='<div class="num" style="color:#8ac4ff;font-size:20px">ミス</div>';
   img+='</div>';
   const nc=dead?'#ff5555':low?'#ffb347':'#fff';
-  return '<div class="'+cls+'">'+img+'<div class="vinfo"><div class="vname"><span style="color:'+nc+'">'+esc(u.name)+(dead?'　しに':'')+'</span>'+(u.ex?'<span class="buf" style="font-size:12px">借り</span>':'')+unitTags(u)+'</div>'
+  return '<div class="'+cls+'">'+img+'<div class="vinfo"><div class="vname"><span style="color:'+nc+';font-size:'+nameFs(u.name,20,190)+'px">'+esc(u.name)+'</span>'+(dead?'<span style="color:#ff5555;font-size:15px">しに</span>':'')+(u.ex?'<span class="buf" style="font-size:12px">借り</span>':'')+unitTags(u)+'</div>'
     +'<div class="vbar"><b style="color:#3ddc84">H</b>'+barHtml(hp,u.maxhp,hpCol(hp,u.maxhp))+'<span>'+Math.max(0,hp)+'/'+u.maxhp+'</span></div>'
     +'<div class="vbar m"><b style="color:#4da6ff">M</b>'+barHtml(dead?0:u.mp,u.maxmp,'#4da6ff')+'<span>'+(dead?0:u.mp)+'/'+u.maxmp+'</span></div></div></div>';
 }
@@ -945,14 +995,14 @@ function vCenter(){
   const actor=an&&all.find(u=>u.uid===an.actor);
   if(actor){
     const line=String(B.msg||'').split('\n')[0], m=line.match(/の (.+?)！/);
-    h+=tag(actor)+'<div class="big"><img src="'+imgOf(actor.sp,actor.st)+'" alt="" style="filter:drop-shadow(0 0 10px #ffe066)'+(actor.side===1?';transform:scaleX(-1)':'')+'"></div><div style="font-size:18px">'+esc(actor.name)+'</div>';
+    h+=tag(actor)+'<div class="big"><img src="'+imgOf(actor.sp,actor.st)+'" alt="" style="filter:drop-shadow(0 0 10px #ffe066)'+(actor.side===1?';transform:scaleX(-1)':'')+'"></div><div style="font-size:'+nameFs(actor.name,18,170)+'px">'+esc(actor.name)+'</div>';
     if(m) h+='<div style="font-size:19px;color:#ffe066;margin-top:2px">'+esc(m[1])+'</div>';
     const hits=an.hits.map(x=>({x,u:all.find(u=>u.uid===x.uid)})).filter(o=>o.u&&o.u.uid!==actor.uid);
     if(hits.length){
       h+='<svg width="36" height="30" viewBox="0 0 40 34" aria-hidden="true"><path d="M20 2v24M8 16l12 14 12-14" fill="none" stroke="#ffe066" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/></svg>';
       const num=x=>x.v?'<div class="num" style="color:'+(x.v>0?'#5ee08a':'#ff5a5a')+'">'+(x.v>0?'+'+x.v:x.v)+'</div>':x.miss?'<div class="num" style="color:#8ac4ff;font-size:20px">ミス</div>':'';
       const fx=an.fx?'<img class="fx" src="mb-assets/fx/'+an.fx+'.webp" data-k="'+an.id+'" alt="">':'';
-      if(hits.length===1){ const o=hits[0]; h+=tag(o.u)+'<div class="big'+(o.x.v<0?' shake':'')+'"><img src="'+imgOf(o.u.sp,o.u.st)+'" alt=""'+(o.u.side===1?' style="transform:scaleX(-1)"':'')+'>'+fx+num(o.x)+'</div><div style="font-size:18px">'+esc(o.u.name)+'</div>'; }
+      if(hits.length===1){ const o=hits[0]; h+=tag(o.u)+'<div class="big'+(o.x.v<0?' shake':'')+'"><img src="'+imgOf(o.u.sp,o.u.st)+'" alt=""'+(o.u.side===1?' style="transform:scaleX(-1)"':'')+'>'+fx+num(o.x)+'</div><div style="font-size:'+nameFs(o.u.name,18,170)+'px">'+esc(o.u.name)+'</div>'; }
       else { h+=tag(hits[0].u)+'<div class="many">'+hits.map(o=>'<div class="'+(o.x.v<0?'shake':'')+'"><img src="'+imgOf(o.u.sp,o.u.st)+'" alt="">'+num(o.x)+'</div>').join('')+'</div>'+fx.replace('class="fx"','class="fx" style="top:70%"'); }
     }
   } else {
@@ -1048,9 +1098,21 @@ function namePanel(s){
    +'<div class="row" style="margin-top:8px"><input data-name="'+i+'" maxlength="8" placeholder="8文字まで" value="'+esc(padUI.nameDraft||'')+'" style="font-size:20px;width:220px"><button data-doname="'+i+'">けってい</button><button class="sm" data-noname="'+i+'">このままの名前</button></div>'
    +'<div class="muted" style="font-size:12px;margin-top:4px">なまえは あとから変えられません（試作）</div></div></div></div>';
 }
+function evoPanel(s){
+  const i=s.mons.findIndex(m=>m.evoPick); if(i<0) return '';
+  const m=s.mons[i], cs=evoChoices(m); if(!cs) return '';
+  const card=c=>'<button data-evo="'+i+'" data-k="'+c.k+'" style="flex:1;min-width:230px;display:flex;flex-direction:column;align-items:center;gap:6px;padding:12px;border-color:#ffe066;background:linear-gradient(160deg,#ffe06622,#000 70%)">'
+    +'<img src="'+imgOf(m.sp,c.st)+'" alt="" style="width:170px;height:160px;object-fit:contain;filter:drop-shadow(0 0 10px rgba(255,224,102,.5))">'
+    +'<span style="font-size:'+nameFs(c.n,22,210)+'px">'+esc(c.n)+'</span>'
+    +'<span style="font-size:14px">よく のびる：'+c.up.map(k=>'<span style="color:'+STAT_COL[k]+'">'+STAT_JP[k]+'</span>').join('・')+'</span>'
+    +(c.fam?'<span style="font-size:13px;color:#c9b6ff">おぼえられる：＋'+FAM[c.fam].n+'</span>':'')
+    +(c.res?'<span style="font-size:13px;color:#7fe0a0">'+RES_JP[c.res]+'に つよくなる</span>':'')+'</button>';
+  return '<div class="w" style="padding:14px;margin-bottom:10px;border-color:#ffe066"><div style="font-size:20px;margin-bottom:10px">★ '+esc(monName(m))+'が しんかする！ どちらの すがたに する？</div><div class="row" style="align-items:stretch;gap:12px">'+cs.map(card).join('')+'</div><div class="muted" style="font-size:12px;margin-top:6px">えらんだら もどせません。育成の時間内に えらばないと、のびている能力に近いほうに 自動で決まります</div></div>';
+}
 function padTrain(s){
   if(padUI.m>=s.mons.length) padUI.m=0;
   const np=namePanel(s); if(np) return np+padMonList(s,false);
+  const ep=evoPanel(s); if(ep) return ep+padMonList(s,false);
   let h=padMonList(s,true);
   if(padMsg && padMsg.startsWith('NEED:eggChoice')){
     h+='<div class="w" style="padding:12px;margin-top:10px"><div style="font-size:18px">モンスターは2体までです。どうする？</div><div class="row" style="margin-top:8px">'+s.mons.map((m,i)=>'<button data-egg="release'+i+'">'+esc(monName(m))+'を にがす</button>').join('')+'<button data-egg="discard">タマゴを 手放す</button></div></div>';
@@ -1156,7 +1218,7 @@ function render(){
   window.scrollTo(0,sy);
 }
 document.addEventListener('click',e=>{
-  const t=e.target.closest('[data-pickg],[data-prac],[data-doname],[data-noname],[data-view],[data-h],[data-cfg],[data-absent],[data-move],[data-login],[data-logout],[data-sound],[data-pm],[data-act],[data-stat],[data-menu],[data-egg],[data-pmon],[data-tac],[data-pos],[data-ready],[data-bside],[data-bamt],[data-dobet],[data-cmd],[data-sk],[data-tgt]');
+  const t=e.target.closest('[data-pickg],[data-evo],[data-prac],[data-doname],[data-noname],[data-view],[data-h],[data-cfg],[data-absent],[data-move],[data-login],[data-logout],[data-sound],[data-pm],[data-act],[data-stat],[data-menu],[data-egg],[data-pmon],[data-tac],[data-pos],[data-ready],[data-bside],[data-bamt],[data-dobet],[data-cmd],[data-sk],[data-tgt]');
   if(!t) return; const d=t.dataset;
   if(d.view){ VIEW=d.view; if(VIEW==='pad'&&!ME){ ME=S.students[0].id; handle(ME,'claim'); } padMsg=''; render(); return; }
   if(d.sound){ soundOn=!soundOn; ac()&&AC.resume&&AC.resume(); if(soundOn) playBgm(bgmName); else stopBgm(); render(); return; }
@@ -1181,6 +1243,7 @@ document.addEventListener('click',e=>{
   // iPad
   const s=ME&&stu(ME);
   if(d.pickg!=null){ send('pickgrp',{g:+d.pickg}); return; }
+  if(d.evo!=null){ send('evopick',{m:+d.evo,k:d.k}); return; }
   if(d.doname!=null){ const v=(document.querySelector('[data-name="'+d.doname+'"]')||{}).value||''; padUI.nameDraft=''; send('rename',{m:+d.doname,name:v}); return; }
   if(d.noname!=null){ padUI.nameDraft=''; send('rename',{m:+d.noname,name:''}); return; }
   if(d.pm!=null && S.phase==='train'){ padUI.m=+d.pm; padUI.menu=null; render(); return; }
