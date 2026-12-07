@@ -503,7 +503,7 @@ function resolveTurn(B){
     if(v.hp<=0 && !deads.includes(v)) deads.push(v);
     return r;
   };
-  for(const u of order){
+  for(const u of order){ const n0=ev.length; try{
     if(u.hp<=0) continue;
     const foes=B.sides[1-u.side], mates=B.sides[u.side];
     if(!alive(foes).length) break;
@@ -552,7 +552,7 @@ function resolveTurn(B){
       else line='しかし '+v.name+'には きかなかった！';
       ev.push({msg:u.name+'の '+S.n+'！\n'+line,actor:u.uid,fx:S.fx,hits:[{uid:v.uid,v:0}],se:/ふうじられた/.test(line)?'seal':'nofx',cast:'spell'});
     }
-  }
+  } finally { if(ev[n0]&&ev[n0].actor===u.uid) ev[n0].mpa=u.mp; } }
   if(alive(B.sides[0]).length&&alive(B.sides[1]).length) for(const u of all){ if(u.hp>0&&u.sts&&u.sts.psn>0){ const d=Math.max(1,Math.round(u.maxhp/10)); u.hp=Math.max(0,u.hp-d); const e={msg:u.name+'は どくで '+d+'の ダメージ！',hits:[{uid:u.uid,v:-d}],se:'poison'}; ev.push(e); if(u.hp<=0) ev.push({msg:u.name+'は たおれた…',dead:u.uid,se:'down'}); } }
   for(const u of all){ if(u.sts){ if(u.sts.psn>0) u.sts.psn--; if(u.sts.par>0) u.sts.par--; } }
   for(const u of all){ for(const k in u.buf) if(u.buf[k]>0) u.buf[k]--; for(const k in u.dbf) if(u.dbf[k]>0) u.dbf[k]--; if(u.seal) for(const k in u.seal) if(u.seal[k]>0) u.seal[k]--; delete u._c; }
@@ -753,18 +753,17 @@ function checkInputDone(force){
 }
 function runTurn(){
   const B=S.cur.B; for(const u of B.sides.flat()){ u.dbuf=Object.assign({},u.buf); u.ddbf=Object.assign({},u.dbf||{}); }
+  // 表示用：ターンの前のHP・MPを覚えておき、そこから出来事を1つずつ見せる
+  // （前は結果から逆算していたので、たおれるほどのダメージや、MPを先に引いた分で、ターンのはじめに数字がずれていた）
+  const pre={}; for(const u of B.sides.flat()) pre[u.uid]={hp:u.hp,mp:u.mp};
   const ev=resolveTurn(B);
-  // 表示用に戻してから1つずつ見せる
-  const finalHp={}; for(const u of B.sides.flat()) finalHp[u.uid]={hp:u.hp,mp:u.mp};
-  const shown={}; for(const u of B.sides.flat()) shown[u.uid]={hp:u.hp,mp:u.mp};
-  // イベントのダメージを逆算して表示HPを前の値に戻す
-  for(const e of ev) for(const h of (e.hits||[])) shown[h.uid].hp-=h.v;
-  for(const u of B.sides.flat()){ u.dhp=Math.max(0,Math.min(u.maxhp,shown[u.uid].hp)); u.dead=u.dhp<=0; }
+  for(const u of B.sides.flat()){ u.dhp=pre[u.uid].hp; u.dmp=pre[u.uid].mp; u.dead=u.dhp<=0; }
   let i=0;
   const step=()=>{
-    if(i>=ev.length){ for(const u of B.sides.flat()){ u.dhp=u.hp; u.dead=u.hp<=0; u.dbuf=Object.assign({},u.buf); u.ddbf=Object.assign({},u.dbf||{}); } B.anim=null; sync(); setTimeout(beginInput,600); return; }
+    if(i>=ev.length){ for(const u of B.sides.flat()){ u.dhp=u.hp; u.dmp=u.mp; u.dead=u.hp<=0; u.dbuf=Object.assign({},u.buf); u.ddbf=Object.assign({},u.dbf||{}); } B.anim=null; sync(); setTimeout(beginInput,600); return; }
     const e=ev[i++]; B.msg=e.msg; B.anim={id:Math.random(),actor:e.actor,fx:e.fx,hits:e.hits||[],crit:e.crit,dead:e.dead};
     for(const h of (e.hits||[])){ const u=unitById(B,h.uid); u.dhp=Math.max(0,Math.min(u.maxhp,u.dhp+h.v)); }
+    if(e.actor&&e.mpa!=null){ const au=unitById(B,e.actor); if(au) au.dmp=e.mpa; }
     if(e.dead){ unitById(B,e.dead).dead=true; }
     for(const b of (e.bufs||[])){ const bu=unitById(B,b.uid); if(b.up){ bu.dbuf=bu.dbuf||{}; bu.dbuf[b.stat]=3; } else { bu.ddbf=bu.ddbf||{}; bu.ddbf[b.stat]=3; } }
     seEvent(e); sync();
@@ -863,7 +862,7 @@ function hpCol(v,max){ return v<=0?'#ff5555':v/max<0.25?'#ffb347':'#3ddc84'; }
 // メッセージの数字に色：ダメージは赤、回復は緑
 function msgHtml(t){ return esc(t).replace(/(\d+)の ダメージ/g,'<span style="color:#ff5a5a">$1</span>の ダメージ').replace(/HPが (\d+) かいふく/g,'HPが <span style="color:#5ee08a">$1</span> かいふく').replace(/(こうかは ばつぐんだ！|かいしんの いちげき！！)/g,'<span style="color:#ffe066">$1</span>'); }
 function statusBox(u,me,clickable){
-  const hp=u.dhp!=null?u.dhp:u.hp, dead=hp<=0, low=!dead&&hp/u.maxhp<0.25;
+  const hp=u.dhp!=null?u.dhp:u.hp, mp=u.dmp!=null?u.dmp:u.mp, dead=hp<=0, low=!dead&&hp/u.maxhp<0.25;
   const an=S.cur&&S.cur.B&&S.cur.B.anim, hit=an&&an.hits.find(h=>h.uid===u.uid);
   const bc=dead?'#ff5555':low?'#ffb347':me?'#ffe066':'#fff';
   const bf=u.dbuf||u.buf||{}, df=u.ddbf||u.dbf||{};
@@ -875,7 +874,7 @@ function statusBox(u,me,clickable){
    +'<div style="display:flex;align-items:center;gap:4px;color:'+(dead?'#ff5555':low?'#ffb347':'#fff')+'"><img src="'+(u.icon||imgOf(u.sp,u.st))+'" style="width:28px;height:26px;object-fit:contain;flex:none'+(dead?';opacity:.3':'')+'"><span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:'+nameFs(u.name,16,140)+'px">'+esc(u.name)+'</span></div>'
    +(tags?'<div style="line-height:1.1">'+tags+'</div>':'')
    +'<div>H '+String(hp).padStart(3,' ')+'</div>'+barHtml(hp,u.maxhp,hpCol(hp,u.maxhp))
-   +'<div>'+(dead?'しに':'M '+String(u.mp).padStart(3,' '))+'</div>'+barHtml(dead?0:u.mp,u.maxmp,'#4da6ff')
+   +'<div>'+(dead?'しに':'M '+String(mp).padStart(3,' '))+'</div>'+barHtml(dead?0:mp,u.maxmp,'#4da6ff')
    +'</div>';
 }
 function monHtml(u,size,clickable,mine){
@@ -969,7 +968,7 @@ function unitTags(u){
 }
 // 縦型：モンスター1体の行（絵のすぐ横に名前・HP・MP・状態）
 function vRow(u,rev){
-  const an=S.cur.B.anim, hp=u.dhp!=null?u.dhp:u.hp, dead=hp<=0, low=!dead&&hp/u.maxhp<0.25;
+  const an=S.cur.B.anim, hp=u.dhp!=null?u.dhp:u.hp, mp=u.dmp!=null?u.dmp:u.mp, dead=hp<=0, low=!dead&&hp/u.maxhp<0.25;
   const hit=an&&an.hits.find(h=>h.uid===u.uid);
   const cls='vrow'+(rev?' rev':'')+(dead?' dead':'')+(an&&an.actor===u.uid?' act':'')+(hit&&(hit.v<0)?' hit hitbox':hit&&hit.v>0?' healbox':'');
   let img='<div class="vimg'+(hit&&hit.v<0?' shake':'')+(hit&&hit.miss?' dodge':'')+(an&&an.dead===u.uid?' blink':'')+'"><img src="'+imgOf(u.sp,u.st)+'" alt="">';
@@ -979,7 +978,7 @@ function vRow(u,rev){
   const nc=dead?'#ff5555':low?'#ffb347':'#fff';
   return '<div class="'+cls+'">'+img+'<div class="vinfo"><div class="vname"><span style="color:'+nc+';font-size:'+nameFs(u.name,20,190)+'px">'+esc(u.name)+'</span>'+(dead?'<span style="color:#ff5555;font-size:15px">しに</span>':'')+(u.ex?'<span class="buf" style="font-size:12px">借り</span>':'')+unitTags(u)+'</div>'
     +'<div class="vbar"><b style="color:#3ddc84">H</b>'+barHtml(hp,u.maxhp,hpCol(hp,u.maxhp))+'<span>'+Math.max(0,hp)+'/'+u.maxhp+'</span></div>'
-    +'<div class="vbar m"><b style="color:#4da6ff">M</b>'+barHtml(dead?0:u.mp,u.maxmp,'#4da6ff')+'<span>'+(dead?0:u.mp)+'/'+u.maxmp+'</span></div></div></div>';
+    +'<div class="vbar m"><b style="color:#4da6ff">M</b>'+barHtml(dead?0:mp,u.maxmp,'#4da6ff')+'<span>'+(dead?0:mp)+'/'+u.maxmp+'</span></div></div></div>';
 }
 function vSide(side){
   const P=S.cur, B=P.B, g=P.playing[side], c=GCOL[g];
