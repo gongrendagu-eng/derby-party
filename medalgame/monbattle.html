@@ -289,7 +289,7 @@ const BRANCH={
  21:{n:'ヒビキコウモリ',up:['int','mp'],fam:'wind',res:'wind'},
  22:{n:'カリュウドフクロウ',up:['spd','atk'],fam:'speed'},
  26:{n:'ケンシネコ',up:['atk','spd'],fam:'power'},
- 27:{n:'ドクバリクラゲ',up:['def','hp'],fam:'doku',res:'psn'},
+ 27:{n:'ライウンクラゲ',up:['def','hp'],fam:'thunder',res:'thunder'},
  29:{n:'ヨロイリュウ',up:['def','hp'],fam:'guard'},
  30:{n:'コオリマドウペンギン',up:['int','mp'],fam:'ice',res:'ice'},
  34:{n:'ガマセンニン',up:['int','mp'],fam:'heal'}
@@ -872,7 +872,7 @@ function statusBox(u,me,clickable){
    +(hit&&hit.miss?'<div class="num" style="top:20%;font-size:20px;color:#8ac4ff">ミス</div>':'')
    +(hit&&hit.v?'<div class="num" style="top:20%;font-size:26px;color:'+(hit.v>0?'#5ee08a':'#ff5a5a')+'">'+(hit.v>0?'+'+hit.v:hit.v)+'</div>':'')
    +'<div style="font-size:12px" class="'+(u.ex?'y':gcls(S.cur.playing[u.side]))+'">'+GROUPS[S.cur.playing[u.side]]+(u.ex?'（借り）':'')+(me?' あなた':'')+'</div>'
-   +'<div style="display:flex;align-items:center;gap:4px;color:'+(dead?'#ff5555':low?'#ffb347':'#fff')+'"><img src="'+(u.icon||imgOf(u.sp,u.st))+'" style="width:28px;height:26px;object-fit:contain;flex:none'+(dead?';opacity:.3':'')+'"><span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+esc(u.name)+'</span></div>'
+   +'<div style="display:flex;align-items:center;gap:4px;color:'+(dead?'#ff5555':low?'#ffb347':'#fff')+'"><img src="'+(u.icon||imgOf(u.sp,u.st))+'" style="width:28px;height:26px;object-fit:contain;flex:none'+(dead?';opacity:.3':'')+'"><span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:'+nameFs(u.name,16,140)+'px">'+esc(u.name)+'</span></div>'
    +(tags?'<div style="line-height:1.1">'+tags+'</div>':'')
    +'<div>H '+String(hp).padStart(3,' ')+'</div>'+barHtml(hp,u.maxhp,hpCol(hp,u.maxhp))
    +'<div>'+(dead?'しに':'M '+String(u.mp).padStart(3,' '))+'</div>'+barHtml(dead?0:u.mp,u.maxmp,'#4da6ff')
@@ -887,7 +887,7 @@ function monHtml(u,size,clickable,mine){
   if(hit&&hit.v) inner+='<div class="num" style="color:'+(hit.v>0?'#5ee08a':'#ff5a5a')+'">'+(hit.v>0?'+'+hit.v:-hit.v)+'</div>';
   if(hit&&hit.miss) inner+='<div class="num" style="color:#8ac4ff;font-size:22px">ミス</div>';
   const cls='mon'+(dead?' dead':'')+(an&&an.actor===u.uid?' act':'')+(hit&&hit.v<0?' shake':'')+(hit&&hit.miss?' dodge':'')+(an&&an.dead===u.uid?' blink':'');
-  return '<div class="'+cls+'"'+(clickable?' data-tgt="'+u.uid+'" style="cursor:pointer;outline:'+(clickable==='on'?'3px solid #ffe066':'none')+';border-radius:10px"':'')+'>'+inner+'<span style="font-size:14px;'+(mine?'color:#ffe066':'')+'">'+(mine?'▶':'')+esc(u.name)+'</span></div>';
+  return '<div class="'+cls+'"'+(clickable?' data-tgt="'+u.uid+'" style="cursor:pointer;outline:'+(clickable==='on'?'3px solid #ffe066':'none')+';border-radius:10px"':'')+'>'+inner+'<span style="font-size:'+nameFs(u.name,14,150)+'px;white-space:nowrap;'+(mine?'color:#ffe066':'')+'">'+(mine?'▶':'')+esc(u.name)+'</span></div>';
 }
 function betBox(){
   const P=S.cur; const sums=[0,0]; for(const b of Object.values(P.bets)) sums[b.side]+=b.amt; const pool=sums[0]+sums[1];
@@ -958,6 +958,8 @@ function hostParty(){
   return h;
 }
 const GCOL=['#ff6b6b','#5aa9ff','#3ddc84','#ffe066'];
+// 長い名前は文字を小さくして、切れないようにする
+function nameFs(name,base,w){ const n=Math.max(1,[...String(name||'')].length); return Math.max(10,Math.min(base,Math.floor(w/n))); }
 function unitTags(u){
   const bf=u.dbuf||u.buf||{}, df=u.ddbf||u.dbf||{}, t=(l,c)=>'<span class="buf'+(c?' down':'')+'" style="font-size:13px'+(c&&c!==1?';color:'+c+';border-color:'+c:'')+'">'+l+'</span>';
   return ['atk','def','spd'].map(k=>(bf[k]>0?t(STAT_JP[k]+'↑'):'')+(df[k]>0?t(STAT_JP[k]+'↓',1):'')).join('')
@@ -975,7 +977,7 @@ function vRow(u,rev){
   if(hit&&hit.miss) img+='<div class="num" style="color:#8ac4ff;font-size:20px">ミス</div>';
   img+='</div>';
   const nc=dead?'#ff5555':low?'#ffb347':'#fff';
-  return '<div class="'+cls+'">'+img+'<div class="vinfo"><div class="vname"><span style="color:'+nc+'">'+esc(u.name)+(dead?'　しに':'')+'</span>'+(u.ex?'<span class="buf" style="font-size:12px">借り</span>':'')+unitTags(u)+'</div>'
+  return '<div class="'+cls+'">'+img+'<div class="vinfo"><div class="vname"><span style="color:'+nc+';font-size:'+nameFs(u.name,20,190)+'px">'+esc(u.name)+'</span>'+(dead?'<span style="color:#ff5555;font-size:15px">しに</span>':'')+(u.ex?'<span class="buf" style="font-size:12px">借り</span>':'')+unitTags(u)+'</div>'
     +'<div class="vbar"><b style="color:#3ddc84">H</b>'+barHtml(hp,u.maxhp,hpCol(hp,u.maxhp))+'<span>'+Math.max(0,hp)+'/'+u.maxhp+'</span></div>'
     +'<div class="vbar m"><b style="color:#4da6ff">M</b>'+barHtml(dead?0:u.mp,u.maxmp,'#4da6ff')+'<span>'+(dead?0:u.mp)+'/'+u.maxmp+'</span></div></div></div>';
 }
@@ -993,14 +995,14 @@ function vCenter(){
   const actor=an&&all.find(u=>u.uid===an.actor);
   if(actor){
     const line=String(B.msg||'').split('\n')[0], m=line.match(/の (.+?)！/);
-    h+=tag(actor)+'<div class="big"><img src="'+imgOf(actor.sp,actor.st)+'" alt="" style="filter:drop-shadow(0 0 10px #ffe066)'+(actor.side===1?';transform:scaleX(-1)':'')+'"></div><div style="font-size:18px">'+esc(actor.name)+'</div>';
+    h+=tag(actor)+'<div class="big"><img src="'+imgOf(actor.sp,actor.st)+'" alt="" style="filter:drop-shadow(0 0 10px #ffe066)'+(actor.side===1?';transform:scaleX(-1)':'')+'"></div><div style="font-size:'+nameFs(actor.name,18,170)+'px">'+esc(actor.name)+'</div>';
     if(m) h+='<div style="font-size:19px;color:#ffe066;margin-top:2px">'+esc(m[1])+'</div>';
     const hits=an.hits.map(x=>({x,u:all.find(u=>u.uid===x.uid)})).filter(o=>o.u&&o.u.uid!==actor.uid);
     if(hits.length){
       h+='<svg width="36" height="30" viewBox="0 0 40 34" aria-hidden="true"><path d="M20 2v24M8 16l12 14 12-14" fill="none" stroke="#ffe066" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/></svg>';
       const num=x=>x.v?'<div class="num" style="color:'+(x.v>0?'#5ee08a':'#ff5a5a')+'">'+(x.v>0?'+'+x.v:x.v)+'</div>':x.miss?'<div class="num" style="color:#8ac4ff;font-size:20px">ミス</div>':'';
       const fx=an.fx?'<img class="fx" src="mb-assets/fx/'+an.fx+'.webp" data-k="'+an.id+'" alt="">':'';
-      if(hits.length===1){ const o=hits[0]; h+=tag(o.u)+'<div class="big'+(o.x.v<0?' shake':'')+'"><img src="'+imgOf(o.u.sp,o.u.st)+'" alt=""'+(o.u.side===1?' style="transform:scaleX(-1)"':'')+'>'+fx+num(o.x)+'</div><div style="font-size:18px">'+esc(o.u.name)+'</div>'; }
+      if(hits.length===1){ const o=hits[0]; h+=tag(o.u)+'<div class="big'+(o.x.v<0?' shake':'')+'"><img src="'+imgOf(o.u.sp,o.u.st)+'" alt=""'+(o.u.side===1?' style="transform:scaleX(-1)"':'')+'>'+fx+num(o.x)+'</div><div style="font-size:'+nameFs(o.u.name,18,170)+'px">'+esc(o.u.name)+'</div>'; }
       else { h+=tag(hits[0].u)+'<div class="many">'+hits.map(o=>'<div class="'+(o.x.v<0?'shake':'')+'"><img src="'+imgOf(o.u.sp,o.u.st)+'" alt="">'+num(o.x)+'</div>').join('')+'</div>'+fx.replace('class="fx"','class="fx" style="top:70%"'); }
     }
   } else {
@@ -1101,7 +1103,7 @@ function evoPanel(s){
   const m=s.mons[i], cs=evoChoices(m); if(!cs) return '';
   const card=c=>'<button data-evo="'+i+'" data-k="'+c.k+'" style="flex:1;min-width:230px;display:flex;flex-direction:column;align-items:center;gap:6px;padding:12px;border-color:#ffe066;background:linear-gradient(160deg,#ffe06622,#000 70%)">'
     +'<img src="'+imgOf(m.sp,c.st)+'" alt="" style="width:170px;height:160px;object-fit:contain;filter:drop-shadow(0 0 10px rgba(255,224,102,.5))">'
-    +'<span style="font-size:22px">'+esc(c.n)+'</span>'
+    +'<span style="font-size:'+nameFs(c.n,22,210)+'px">'+esc(c.n)+'</span>'
     +'<span style="font-size:14px">よく のびる：'+c.up.map(k=>'<span style="color:'+STAT_COL[k]+'">'+STAT_JP[k]+'</span>').join('・')+'</span>'
     +(c.fam?'<span style="font-size:13px;color:#c9b6ff">おぼえられる：＋'+FAM[c.fam].n+'</span>':'')
     +(c.res?'<span style="font-size:13px;color:#7fe0a0">'+RES_JP[c.res]+'に つよくなる</span>':'')+'</button>';
