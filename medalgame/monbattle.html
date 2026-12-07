@@ -852,6 +852,14 @@ function playBgm(name){
   bgmEl=start(0,false);
   bgmTick=setInterval(()=>{ const a=bgmEl; if(!a||!a.duration) return; if(!a._next && a.currentTime>a.duration-XF){ a._next=true; fadeTo(a,0,XF,true); bgmEl=start(from,true); } },100);
 }
+// 今の場面の曲（音をオンにしたとき・開き直したときに使う）
+function bgmForPhase(){
+  const ph=S&&S.phase;
+  if(ph==='train') return 'ranch';
+  if(ph==='battle'){ const P=S.cur; return P&&(S.cfg.format==='tour'&&P.label==='決勝'||S.cfg.format==='league'&&S.mi===5)?'final':'battle'; }
+  if(ph==='result'||ph==='final') return 'victory';
+  return 'lobby';
+}
 function playBgmOnce(){ if(PAD_ONLY||!soundOn) return; try{ if(bgmEl){ const a=bgmEl; fadeTo(a,0.12,0.3); setTimeout(()=>{ if(bgmEl===a) fadeTo(a,BGM_VOL,1); },9000); } const j=new Audio('mb-assets/bgm/jg_evolve.mp3'); j.volume=0.8; j.play().catch(()=>{}); }catch(e){} }
 
 // ===== 描画（共通の部品） =====
@@ -1231,7 +1239,7 @@ document.addEventListener('click',e=>{
   const t=e.target.closest('[data-pickg],[data-evo],[data-prac],[data-doname],[data-noname],[data-view],[data-h],[data-cfg],[data-absent],[data-move],[data-login],[data-logout],[data-sound],[data-pm],[data-act],[data-stat],[data-menu],[data-egg],[data-pmon],[data-tac],[data-pos],[data-ready],[data-bside],[data-bamt],[data-dobet],[data-cmd],[data-sk],[data-tgt]');
   if(!t) return; const d=t.dataset;
   if(d.view){ VIEW=d.view; if(VIEW==='pad'&&!ME){ ME=S.students[0].id; handle(ME,'claim'); } padMsg=''; render(); return; }
-  if(d.sound){ soundOn=!soundOn; ac()&&AC.resume&&AC.resume(); if(soundOn) playBgm(bgmName); else stopBgm(); render(); return; }
+  if(d.sound){ soundOn=!soundOn; ac()&&AC.resume&&AC.resume(); if(soundOn){ playBgm(bgmForPhase()); try{ SND.coin(); }catch(e){} } else stopBgm(); render(); return; }
   if(d.logout){ ME=null; render(); return; }
   if(d.login){ ME=d.login; send('claim'); padMsg=''; render(); return; }
   if(d.h){
