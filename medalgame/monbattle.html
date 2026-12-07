@@ -390,7 +390,7 @@ function doAction(stu,d){
     else log.push(lv===3?'ダンジョンの奥には なにもなかった…':'なにも みつからなかった');
     m.fat=Math.min(100,m.fat+10);
   } else if(d.a==='rest'||d.a==='herb'){
-    m.fat=Math.max(0,m.fat-40); log.push((d.a==='herb'?'やくそうを たべた':'ゆっくり休んだ')+'（つかれ '+m.fat+'）');
+    m.fat=Math.max(0,m.fat-ri(35,50)); log.push((d.a==='herb'?'やくそうを たべた':'ゆっくり休んだ')+'（つかれ '+m.fat+'）');
     if(m.inj>0){ m.inj--; log.push(m.inj===0?'けがが 治った！':'けがが 少しよくなった'); }
   } else if(d.a==='egg'){
     const sp=ri(1,35); const nm=newMon(sp);
@@ -1044,8 +1044,19 @@ function hostFinal(){
   const list=S.students.filter(s=>!s.absent).slice().sort((a,b)=>a.medal-b.medal);
   let h='<div class="proj"><h1>試合おわり</h1>'+standHtml()+'<h2 style="margin-top:18px">メダルの少ない順</h2><div class="grid4">';
   list.forEach((s,i)=>{ h+='<div class="card'+(i<4?' r':'')+'">'+(i+1)+'. '+s.name+'　<b>'+s.medal+'</b>枚</div>'; });
-  h+='</div><p class="y" style="font-size:20px">右上の「'+(CI&&CI.last?'結果を出す':esc(CI?CI.next:'')+'へ進む')+'」で、このメダルのまま次へ進みます。</p></div>';
+  h+='</div><p class="y" style="font-size:20px">右上の「'+(CI&&CI.last?'結果を出す':esc(CI?CI.next:'')+'へ進む')+'」で、このメダルのまま次へ進みます。</p>'+againBox()+'</div>';
   return h;
+}
+// もう一度 育成から：モンスターとメダルはそのまま、行動10・行動チケット5回に戻して2回目の育成へ
+function againBox(){
+  return '<div class="w" style="padding:12px 16px;margin-top:14px;display:flex;gap:14px;align-items:center;flex-wrap:wrap"><button data-h="again" style="font-size:20px;border-color:#7fe0a0;color:#7fe0a0">もう一度 育成から（'+((S.round||1)+1)+'回目）</button><span class="muted">モンスターとメダルは そのまま。行動は10、行動チケットはまた5回まで買えます</span></div>';
+}
+function trainAgain(){
+  if(S.phase!=='final') return;
+  S.round=(S.round||1)+1;
+  for(const s of S.students){ s.acts=s.absent?0:10; s.tk=0; s.log=[]; s.picked=false; }
+  S.matches=[]; S.mi=-1; S.cur=null; S.stand=[0,1,2,3].map(()=>({w:0,l:0,hp:0}));
+  S.phase='train'; playBgm('ranch'); save(); sync();
 }
 
 // ===== iPadの画面 =====
@@ -1233,7 +1244,8 @@ document.addEventListener('click',e=>{
     if(d.h==='startBattle') startBattle();
     if(d.h==='toggleMode'){ S.cur.mode=S.cur.mode==='cmd'?'auto':'cmd'; sync(); }
     if(d.h==='next') nextMatch();
-    if(d.h==='toSetup'){ S.phase='setup'; sync(); }
+    if(d.h==='toSetup'){ S.phase='setup'; S.round=1; sync(); }
+    if(d.h==='again'){ trainAgain(); }
     if(d.h==='reset'){ if(resetArm){ resetArm=false; for(const s of S.students){ s.mons=[]; s.wasAbsent=false; } save(); sync(); } else { resetArm=true; t.textContent='もう一度押すと全員のモンスターが消えます'; setTimeout(()=>{resetArm=false;render();},4000); } }
     return;
   }
