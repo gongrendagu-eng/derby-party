@@ -101,6 +101,31 @@ table.t td,table.t th{border:1px solid #333;padding:6px;text-align:center}
 .wrap{max-width:900px;margin:30px auto;padding:0 16px}.box{background:#000;border:3px solid #fff;border-radius:8px;padding:18px 22px}.note{color:#bbb}.btn{display:inline-block;color:#ffe066;border:2px solid #ffe066;border-radius:8px;padding:8px 14px;text-decoration:none}
 .tag{display:inline-block;border:1px solid #666;border-radius:4px;padding:0 5px;font-size:12px;margin-left:4px}
 @media (max-width:700px){.msg{font-size:18px}.field{min-height:260px}.grid4{gap:4px}.st{font-size:13px;padding:4px 6px}}
+/* 進化の演出（生徒のiPad） */
+#evofx{position:fixed;inset:0;z-index:9999;background:radial-gradient(circle at 50% 45%,#2a1d4a 0%,#05030c 70%);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;overflow:hidden;animation:evoIn .4s ease-out}
+#evofx .stage{position:relative;width:min(70vw,360px);height:min(70vw,360px)}
+#evofx .stage img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
+#evofx .sil{filter:brightness(0) invert(1)}
+#evofx .old{animation:evoOld 4.2s ease-in forwards}
+#evofx .oldS{opacity:0;animation:evoOldS 4.2s linear forwards}
+#evofx .newS{opacity:0;animation:evoNewS 4.2s linear forwards}
+#evofx .new{opacity:0;transform:scale(.6);animation:evoNew 1s cubic-bezier(.2,1.6,.4,1) 4.3s forwards;filter:drop-shadow(0 0 24px rgba(255,224,102,.8))}
+#evofx .glow{position:absolute;left:50%;top:50%;width:20px;height:20px;margin:-10px;border-radius:50%;background:#fff;box-shadow:0 0 60px 30px #fff,0 0 120px 60px #ffe066;opacity:0;animation:evoGlow 4.2s ease-in forwards}
+#evofx .rays{position:absolute;left:50%;top:50%;width:900px;height:900px;margin:-450px;opacity:0;background:repeating-conic-gradient(rgba(255,224,102,.35) 0 8deg,transparent 8deg 22deg);border-radius:50%;-webkit-mask:radial-gradient(circle,#000 20%,transparent 65%);mask:radial-gradient(circle,#000 20%,transparent 65%);animation:evoRays 6s linear 4.25s forwards}
+#evofx .flash{position:fixed;inset:0;background:#fff;opacity:0;pointer-events:none;animation:evoFlash .9s ease-out 4.15s forwards}
+#evofx .spk{position:absolute;left:50%;top:50%;width:10px;height:10px;margin:-5px;background:#ffe066;clip-path:polygon(50% 0,62% 38%,100% 50%,62% 62%,50% 100%,38% 62%,0 50%,38% 38%);opacity:0;animation:evoSpk 1.4s ease-out forwards}
+#evofx .txt{color:#fff;font-size:24px;text-align:center;text-shadow:0 2px 6px #000;min-height:72px;padding:0 16px;line-height:1.5}
+#evofx .txt b{color:#ffe066;font-weight:normal}
+#evofx .tap{color:#aaa;font-size:14px;opacity:0;animation:evoIn .5s 6s forwards}
+@keyframes evoIn{from{opacity:0}to{opacity:1}}
+@keyframes evoOld{0%,22%{opacity:1}30%,100%{opacity:0}}
+@keyframes evoOldS{0%,28%{opacity:0}30%{opacity:1}30.0%{opacity:1}38.99%{opacity:1}39.0%{opacity:0}46.19%{opacity:0}46.2%{opacity:1}51.95%{opacity:1}52.0%{opacity:0}56.56%{opacity:0}56.6%{opacity:1}60.24%{opacity:1}60.3%{opacity:0}63.19%{opacity:0}63.2%{opacity:1}65.55%{opacity:1}65.6%{opacity:0}67.44%{opacity:0}67.5%{opacity:1}69.04%{opacity:1}69.1%{opacity:0}70.64%{opacity:0}70.7%{opacity:1}72.24%{opacity:1}72.3%{opacity:0}73.84%{opacity:0}73.9%{opacity:1}75.44%{opacity:1}75.5%{opacity:0}77.04%{opacity:0}77.1%{opacity:1}78.64%{opacity:1}78.7%{opacity:0}80.24%{opacity:0}80.3%{opacity:1}81.84%{opacity:1}81.9%{opacity:0}83.44%{opacity:0}83.5%{opacity:1}85.04%{opacity:1}85.1%{opacity:0}86.64%{opacity:0}86.7%{opacity:1}88.24%{opacity:1}88.3%{opacity:0}89.84%{opacity:0}89.9%{opacity:1}91.44%{opacity:1}91.5%{opacity:0}93.04%{opacity:0}93.1%{opacity:1}94.64%{opacity:1}94.7%{opacity:0}95.99%{opacity:0}96%{opacity:0}100%{opacity:0}}
+@keyframes evoNewS{0%,28%{opacity:0}30%{opacity:0}30.0%{opacity:0}38.99%{opacity:0}39.0%{opacity:1}46.19%{opacity:1}46.2%{opacity:0}51.95%{opacity:0}52.0%{opacity:1}56.56%{opacity:1}56.6%{opacity:0}60.24%{opacity:0}60.3%{opacity:1}63.19%{opacity:1}63.2%{opacity:0}65.55%{opacity:0}65.6%{opacity:1}67.44%{opacity:1}67.5%{opacity:0}69.04%{opacity:0}69.1%{opacity:1}70.64%{opacity:1}70.7%{opacity:0}72.24%{opacity:0}72.3%{opacity:1}73.84%{opacity:1}73.9%{opacity:0}75.44%{opacity:0}75.5%{opacity:1}77.04%{opacity:1}77.1%{opacity:0}78.64%{opacity:0}78.7%{opacity:1}80.24%{opacity:1}80.3%{opacity:0}81.84%{opacity:0}81.9%{opacity:1}83.44%{opacity:1}83.5%{opacity:0}85.04%{opacity:0}85.1%{opacity:1}86.64%{opacity:1}86.7%{opacity:0}88.24%{opacity:0}88.3%{opacity:1}89.84%{opacity:1}89.9%{opacity:0}91.44%{opacity:0}91.5%{opacity:1}93.04%{opacity:1}93.1%{opacity:0}94.64%{opacity:0}94.7%{opacity:1}95.99%{opacity:1}96%{opacity:1}99.9%{opacity:1}100%{opacity:0}}
+@keyframes evoNew{to{opacity:1;transform:scale(1)}}
+@keyframes evoGlow{0%,70%{opacity:0;transform:scale(1)}97%{opacity:1;transform:scale(7)}100%{opacity:0;transform:scale(14)}}
+@keyframes evoRays{0%{opacity:0;transform:rotate(0)}15%{opacity:1}100%{opacity:.6;transform:rotate(120deg)}}
+@keyframes evoFlash{0%{opacity:0}15%{opacity:1}100%{opacity:0}}
+@keyframes evoSpk{0%{opacity:0;transform:translate(0,0) scale(.3)}20%{opacity:1}100%{opacity:0;transform:translate(var(--x),var(--y)) scale(1.6) rotate(180deg)}}
 </style>
 </head>
 <body>
@@ -605,6 +630,15 @@ if(typeof module!=='undefined') module.exports={NAMES,SKILLS,ACTIONS,newMon,doAc
 <script>
 // ===== 画面とやりとり =====
 const REAL=true;   // メダル口座につないだ版
+// 能力のかんたんな説明（育成画面で見られる）。s=短い説明（特訓のボタン用）、l=くわしい説明
+const STAT_DESC={
+ hp:{s:'0になると たおれる',l:'0になると たおれる。多いほど 長く たたかえる'},
+ mp:{s:'じゅもん・とくぎに つかう',l:'じゅもん・とくぎを つかうと へる。たりないと ふつうの こうげきになる'},
+ atk:{s:'こうげき・とくぎの 強さ',l:'「たたかう」と とくぎ（ちから技・すばやい技など）の ダメージが ふえる'},
+ def:{s:'うける ダメージが へる',l:'あいてから うける ダメージが へる（じゅもんには 少しだけ きく）'},
+ spd:{s:'先に うごける・かいしん・かわす',l:'先に うごける。かいしんの いちげきが 出やすく、こうげきを かわしやすい。かぜの じゅもん・すばやい技も 少し強くなる'},
+ int:{s:'じゅもん・回復の 強さ',l:'じゅもんの ダメージと 回復の量が ふえる。ふうじる技も 効きやすくなる'}
+};
 const STAT_COL={hp:'#3ddc84',mp:'#4da6ff',atk:'#ff6b6b',def:'#d2a36c',spd:'#ffe066',int:'#c49bff'};
 const ACT_STYLE={
  train_n:{c:'#ff9f43',d:'能力が 0〜4 あがる'},train_h:{c:'#ff5e57',d:'能力が 2〜6 あがる'},
@@ -1185,6 +1219,9 @@ function breedPanel(s){
    +'<div class="row" style="margin-top:8px"><button data-dobreed="1" style="font-size:19px;border-color:#ff8ad8;background:#ff8ad833">'+esc(NAMES[sp][0])+'を うむ（配合する）</button>'+back+'</div>';
   return h;
 }
+function statHelp(){
+  return '<div class="w" style="padding:10px 12px;margin-top:6px">'+STAT_KEYS.map(k=>'<div style="display:grid;grid-template-columns:80px 1fr;gap:8px;font-size:15px;padding:3px 0;border-bottom:1px dashed #ffffff22"><span style="color:'+STAT_COL[k]+'">'+STAT_JP[k]+'</span><span>'+STAT_DESC[k].l+'</span></div>').join('')+'</div>';
+}
 function padTrain(s){
   if(padUI.m>=s.mons.length) padUI.m=0;
   const np=namePanel(s); if(np) return np+padMonList(s,false);
@@ -1204,6 +1241,7 @@ function padTrain(s){
       +'<span style="display:flex;flex-direction:column;align-items:flex-start;gap:2px"><span style="font-size:17px">'+A.n+'</span><span style="font-size:12px;color:#ddd">'+sub+'</span><span style="font-size:11px;color:'+st.c+'">'+st.d+'</span></span></button>'; };
   if(s.acts<=0){ return h+'<div class="w msg" style="margin-top:10px">今日の行動は おわり！　試合を まってね。</div>'+(tkLeft>0?'<div class="w" style="padding:12px;margin-top:10px"><div class="muted" style="font-size:13px;margin-bottom:6px">メダルで 行動を ふやすこともできます</div><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:10px">'+btn('ticket')+'</div></div>':''); }
   const m=s.mons[padUI.m];
+  h+='<div class="row" style="margin-top:8px"><button class="sm'+(padUI.help?' on':'')+'" data-help="1">？ 能力の せつめい'+(padUI.help?'を とじる':'')+'</button></div>'+(padUI.help?statHelp():'');
   h+='<div class="w" style="padding:12px;margin-top:10px"><div class="muted" style="font-size:13px;margin-bottom:6px">「'+(m?esc(monName(m)):'')+'」を育てる（上のカードをタップで切りかえ）</div>';
   if(padUI.menu==='breed') return h+breedPanel(s)+'</div>';
   if(padUI.menu==='practice'){
@@ -1213,7 +1251,7 @@ function padTrain(s){
      +ups.map(k=>'<button data-prac="'+k+'" style="border-color:#ffb347;background:#ffb34722;font-size:17px;padding:10px 14px">'+SKILLS[k].n+'を きたえる<br><span style="font-size:12px;color:#ddd">しんかすると 下の技は使えなくなる・成功率 '+Math.round(pracRate(m,k)*100)+'%</span></button>').join('')
      +'<button class="sm" data-menu="">もどる</button></div>';
   } else if(padUI.menu==='train_n'||padUI.menu==='train_h'){
-    h+='<div style="font-size:18px;margin-bottom:6px">'+ACTIONS[padUI.menu].n+'：どの能力？</div><div class="row">'+['hp','mp','atk','def','spd','int'].map(k=>'<button data-stat="'+k+'" style="border-color:'+STAT_COL[k]+';color:'+STAT_COL[k]+';background:'+STAT_COL[k]+'22;font-size:18px;padding:10px 16px">'+STAT_JP[k]+'</button>').join('')+'<button class="sm" data-menu="">もどる</button></div>';
+    h+='<div style="font-size:18px;margin-bottom:6px">'+ACTIONS[padUI.menu].n+'：どの能力？</div><div class="row">'+['hp','mp','atk','def','spd','int'].map(k=>'<button data-stat="'+k+'" style="border-color:'+STAT_COL[k]+';color:'+STAT_COL[k]+';background:'+STAT_COL[k]+'22;font-size:18px;padding:8px 14px;line-height:1.3">'+STAT_JP[k]+'<br><span style="font-size:11px;color:#ddd">'+STAT_DESC[k].s+'</span></button>').join('')+'<button class="sm" data-menu="">もどる</button></div>';
   } else {
     h+='<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:10px">'+btn('train_n',' data-open="1"')+btn('train_h',' data-open="1"')+btn('practice')+btn('adv1')+btn('adv2')+btn('adv3')+btn('rest')+btn('herb')+btn('egg')+(s.mons.length>=2?btn('breed',' data-open="1"'):'')+btn('ticket')+'</div>';
   }
@@ -1286,8 +1324,33 @@ function renderTop(){
   return h;
 }
 let lastAnim=null;
+// ===== 進化の演出（生徒のiPad）：自分のモンスターの姿が変わったら出す =====
+let evoPrev=null, evoQ=[], evoOn=false;
+function evoWatch(){
+  const s=ME&&S&&S.students&&stu(ME); if(!s) return;
+  const cur=(s.mons||[]).map(m=>({sp:m.sp,st:m.st,nick:m.nick||''}));
+  if(evoPrev&&evoPrev.id===ME) cur.forEach((c,i)=>{ const p=evoPrev.mons[i]; if(p&&p.sp===c.sp&&c.st>p.st&&(c.st===p.st+1||p.st===1)) evoQ.push({sp:c.sp,from:p.st,to:c.st,nick:c.nick}); });
+  evoPrev={id:ME,mons:cur};
+  if(evoQ.length&&!evoOn) evoShow();
+}
+function evoShow(){
+  const e=evoQ.shift(); if(!e){ evoOn=false; return; } evoOn=true;
+  const o=NAMES[e.sp][e.from], n=NAMES[e.sp][e.to], who=e.nick?e.nick+'（'+o+'）':o;
+  const el=document.createElement('div'); el.id='evofx';
+  let spk=''; for(let i=0;i<16;i++){ const a=i/16*Math.PI*2, r=140+Math.random()*120; spk+='<i class="spk" style="--x:'+Math.round(Math.cos(a)*r)+'px;--y:'+Math.round(Math.sin(a)*r)+'px;animation-delay:'+(4.25+Math.random()*0.3).toFixed(2)+'s"></i>'; }
+  el.innerHTML='<div class="rays"></div><div class="stage"><img class="old" src="'+imgOf(e.sp,e.from)+'" alt=""><img class="sil oldS" src="'+imgOf(e.sp,e.from)+'" alt=""><img class="sil newS" src="'+imgOf(e.sp,e.to)+'" alt=""><div class="glow"></div><img class="new" src="'+imgOf(e.sp,e.to)+'" alt="">'+spk+'</div>'
+    +'<div class="txt">おや…？ <b>'+esc(who)+'</b>の ようすが…！</div><div class="tap">タップで とじる</div><div class="flash"></div>';
+  document.body.appendChild(el);
+  const txt=el.querySelector('.txt');
+  const t1=setTimeout(()=>{ txt.innerHTML='おめでとう！<br><b>'+esc(who)+'</b>は <b style="font-size:30px">'+esc(n)+'</b>に しんかした！'; },4300);
+  let canClose=false; const t2=setTimeout(()=>canClose=true,4500);
+  const close=()=>{ clearTimeout(t1); clearTimeout(t2); clearTimeout(t3); el.remove(); evoShow(); };
+  const t3=setTimeout(close,10000);
+  el.addEventListener('click',ev=>{ ev.stopPropagation(); if(canClose) close(); });
+}
 function render(){
   document.getElementById('topbar').innerHTML=renderTop();
+  if(PAD_ONLY||VIEW==='pad') evoWatch();
   const app=document.getElementById('app');
   const ae=document.activeElement; if(ae&&ae.dataset&&ae.dataset.name!=null) return;
   const sy=window.scrollY;
@@ -1295,7 +1358,7 @@ function render(){
   window.scrollTo(0,sy);
 }
 document.addEventListener('click',e=>{
-  const t=e.target.closest('[data-pickg],[data-evo],[data-bsp],[data-dobreed],[data-prac],[data-doname],[data-noname],[data-view],[data-h],[data-cfg],[data-absent],[data-move],[data-login],[data-logout],[data-sound],[data-pm],[data-act],[data-stat],[data-menu],[data-egg],[data-pmon],[data-tac],[data-pos],[data-ready],[data-bside],[data-bamt],[data-dobet],[data-cmd],[data-sk],[data-tgt]');
+  const t=e.target.closest('[data-pickg],[data-evo],[data-help],[data-bsp],[data-dobreed],[data-prac],[data-doname],[data-noname],[data-view],[data-h],[data-cfg],[data-absent],[data-move],[data-login],[data-logout],[data-sound],[data-pm],[data-act],[data-stat],[data-menu],[data-egg],[data-pmon],[data-tac],[data-pos],[data-ready],[data-bside],[data-bamt],[data-dobet],[data-cmd],[data-sk],[data-tgt]');
   if(!t) return; const d=t.dataset;
   if(d.view){ VIEW=d.view; if(VIEW==='pad'&&!ME){ ME=S.students[0].id; handle(ME,'claim'); } padMsg=''; render(); return; }
   if(d.sound){ soundOn=!soundOn; ac()&&AC.resume&&AC.resume(); if(soundOn){ playBgm(bgmForPhase()); try{ SND.coin(); }catch(e){} } else stopBgm(); render(); return; }
@@ -1326,6 +1389,7 @@ document.addEventListener('click',e=>{
   if(d.noname!=null){ padUI.nameDraft=''; send('rename',{m:+d.noname,name:''}); return; }
   if(d.pm!=null && S.phase==='train'){ padUI.m=+d.pm; padUI.menu=null; render(); return; }
   if(d.pm!=null && S.phase==='party'){ send('party',{m:+d.pm,ready:false}); return; }
+  if(d.help){ padUI.help=!padUI.help; render(); return; }
   if(d.bsp!=null){ padUI.bsp=+d.bsp; render(); return; }
   if(d.dobreed){ padUI.menu=null; send('act',{m:0,a:'breed',sp:padUI.bsp}); return; }
   if(d.open){ padUI.menu=d.act; render(); return; }
