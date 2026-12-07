@@ -232,11 +232,17 @@ let RNG=Math.random;
 const ri=(a,b)=>a+Math.floor(RNG()*(b-a+1));
 const pick=a=>a[Math.floor(RNG()*a.length)];
 
-function newMon(sp,gen){
-  const t=typeOf(sp);
-  const b={hp:40+ri(-3,3),mp:10+ri(-2,2),atk:12+ri(-2,2),def:12+ri(-2,2),spd:12+ri(-2,2),int:12+ri(-2,2)};
+// 生まれたときの能力のまん中（実際は HP±3・ほか±2 のゆれがある）
+function baseStats(sp){
+  const t=typeOf(sp), b={hp:40,mp:10,atk:12,def:12,spd:12,int:12};
   if(t===0) b.atk+=4; if(t===1){b.def+=4;b.hp+=8;} if(t===2) b.spd+=4; if(t===3){b.int+=4;b.mp+=6;}
   if(t===4) for(const k of STAT_KEYS) b[k]+=(k==='hp'?3:1);
+  return b;
+}
+const BASE_JIT={hp:3,mp:2,atk:2,def:2,spd:2,int:2};
+function newMon(sp,gen){
+  const t=typeOf(sp), b=baseStats(sp);
+  for(const k of STAT_KEYS) b[k]+=ri(-BASE_JIT[k],BASE_JIT[k]);
   return {sp,st:0,gen:gen||0,s:Object.assign({},b),g:0,skills:[STARTER[t]],fam:speciesFam(sp),res:speciesRes(sp),fat:0,inj:0,prac:0,last:null,nick:'',needName:true};
 }
 function speciesName(m){ return NAMES[m.sp][m.st]; }
@@ -335,11 +341,34 @@ function learnRandom(m,strong){
   for(let i=0;i<pool.length;i++){r-=w[i];if(r<=0){m.skills.push(pool[i]);return pool[i];}}
   m.skills.push(pool[0]); return pool[0];
 }
-function breedSpecies(a,b){
+// 配合で生まれる候補（親の組み合わせで決まる。生徒がこの中から選ぶ）
+// タイプがちがう：配合でしか生まれない種類から2つ（それぞれの親のタイプ）
+// 同じタイプ：同じタイプの種類から3つ（親と同じ種類はのぞく。組み合わせを変えると候補も変わる）
+function breedChoices(a,b){
   const ta=typeOf(a.sp), tb=typeOf(b.sp);
-  if(ta!==tb){ const t=(a.g>=b.g)?ta:tb; return 36+t*3+((a.sp+b.sp)%3); }
+  if(ta!==tb){ const k=(a.sp+b.sp)%3; return [36+ta*3+k,36+tb*3+k]; }
   const pool=[]; for(let s=1;s<=35;s++) if(typeOf(s)===ta && s!==a.sp && s!==b.sp) pool.push(s);
-  return pick(pool);
+  if(pool.length<=3) return pool;
+  const st=((a.sp+b.sp)*7+a.sp*b.sp)%pool.length, out=[];
+  for(let i=0;out.length<3;i++){ const x=pool[(st+i*2)%pool.length]; if(!out.includes(x)) out.push(x); }
+  return out;
+}
+function breedSpecies(a,b){ return pick(breedChoices(a,b)); }
+// 配合の見通し（確定ではなく目安）。能力は [下, 上]
+function breedPreview(a,b,sp){
+  normMon(a); normMon(b);
+  const base=baseStats(sp), st={};
+  for(const k of STAT_KEYS){
+    const ga=a.s[k]-baseStats(a.sp)[k], gb=b.s[k]-baseStats(b.sp)[k];
+    const c=base[k]+Math.max(0,Math.floor((ga+gb)/5));
+    st[k]=[Math.max(1,c-BASE_JIT[k]),Math.min(CAP[k],c+BASE_JIT[k])];
+  }
+  const inh=[...new Set([...a.skills,...b.skills])].sort((x,y)=>SKILLS[y].mp-SKILLS[x].mp).slice(0,2);
+  const skills=normSkills({skills:[...new Set([STARTER[typeOf(sp)],...inh])]}).skills;
+  const fam=speciesFam(sp), famC=[...new Set([...a.fam,...b.fam])].filter(f=>!fam.includes(f)&&f!=='blast');
+  const res=speciesRes(sp), resC=RES_KEYS.filter(k=>Math.max(a.res[k],b.res[k])>res[k]&&Math.max(a.res[k],b.res[k])>0);
+  const gen=Math.max(a.gen,b.gen)+1;
+  return {st,skills,fam,famC,res,resC,gen,cap:180+60*gen};
 }
 // 育成の行動。stu=生徒、d={m:モンスター番号, a:行動, stat, choice}
 function doAction(stu,d){
@@ -360,6 +389,7 @@ function doAction(stu,d){
   if(d.a==='breed'){
     if(stu.mons.length<2) return {err:'配合には2体いります'};
     if(stu.mons.some(x=>x.g<BREED_MIN)) return {err:'2体とも、もう少し育ててから（育ち '+BREED_MIN+' 以上）'};
+    if(!breedChoices(stu.mons[0],stu.mons[1]).includes(+d.sp)) return {err:'生まれる モンスターを えらんでね'};
   }
   if(d.a==='egg' && stu.mons.length>=2 && !d.choice) return {need:'eggChoice'};
   stu.acts-=A.act; stu.medal-=A.med;
@@ -400,9 +430,9 @@ function doAction(stu,d){
     }
     stu.mons.push(nm); log.push('タマゴがかえった！ '+monName(nm)+'が うまれた！'); log.evo=true;
   } else if(d.a==='breed'){
-    const [a,b]=stu.mons; const sp=breedSpecies(a,b);
+    const [a,b]=stu.mons; const sp=+d.sp;
     const nm=newMon(sp,Math.max(a.gen,b.gen)+1);
-    for(const k of STAT_KEYS){ const ga=a.s[k]-newMon(a.sp).s[k], gb=b.s[k]-newMon(b.sp).s[k]; nm.s[k]+=Math.max(0,Math.floor((ga+gb)/5)); }
+    for(const k of STAT_KEYS){ const ga=a.s[k]-baseStats(a.sp)[k], gb=b.s[k]-baseStats(b.sp)[k]; nm.s[k]=Math.min(CAP[k],nm.s[k]+Math.max(0,Math.floor((ga+gb)/5))); }
     const inh=[...new Set([...a.skills,...b.skills])].sort((x,y)=>SKILLS[y].mp-SKILLS[x].mp).slice(0,2);
     nm.skills=[...new Set([...nm.skills,...inh])]; normSkills(nm);
     normMon(a); normMon(b);
@@ -569,7 +599,7 @@ function battleWinner(B,judge){
   }
   return -1;
 }
-if(typeof module!=='undefined') module.exports={NAMES,SKILLS,ACTIONS,newMon,doAction,cpuTrain,makeUnit,resolveTurn,battleWinner,aiCommand,typeOf,breedSpecies,monName,setRNG:f=>RNG=f};
+if(typeof module!=='undefined') module.exports={NAMES,SKILLS,ACTIONS,newMon,doAction,cpuTrain,makeUnit,resolveTurn,battleWinner,aiCommand,typeOf,breedSpecies,breedChoices,breedPreview,monName,setRNG:f=>RNG=f};
 </script>
 
 <script>
@@ -1119,6 +1149,34 @@ function evoPanel(s){
     +(c.res?'<span style="font-size:13px;color:#7fe0a0">'+RES_JP[c.res]+'に つよくなる</span>':'')+'</button>';
   return '<div class="w" style="padding:14px;margin-bottom:10px;border-color:#ffe066"><div style="font-size:20px;margin-bottom:10px">★ '+esc(monName(m))+'が しんかする！ どちらの すがたに する？</div><div class="row" style="align-items:stretch;gap:12px">'+cs.map(card).join('')+'</div><div class="muted" style="font-size:12px;margin-top:6px">えらんだら もどせません。育成の時間内に えらばないと、のびている能力に近いほうに 自動で決まります</div></div>';
 }
+// 配合の確認画面：生まれる候補から選ぶ → だいたいの能力を見て決める
+function breedPanel(s){
+  const [a,b]=s.mons, back='<button class="sm" data-menu="">やめる</button>';
+  if(!a||!b) return '<div class="msg">配合には2体いります</div><div class="row">'+back+'</div>';
+  if(s.mons.some(x=>x.g<BREED_MIN)) return '<div style="font-size:18px">配合は、2体とも 育ち '+BREED_MIN+' 以上に なってから できます</div><div class="muted" style="font-size:13px;margin:4px 0 8px">いま：'+s.mons.map(x=>esc(monName(x))+' 育ち '+x.g).join('　')+'</div><div class="row">'+back+'</div>';
+  const cs=breedChoices(a,b); if(!cs.includes(padUI.bsp)) padUI.bsp=cs[0];
+  const sp=padUI.bsp, P=breedPreview(a,b,sp);
+  const card=x=>{ const on=x===sp; return '<button data-bsp="'+x+'" style="flex:1;min-width:150px;max-width:230px;display:flex;flex-direction:column;align-items:center;gap:4px;padding:10px;border-color:'+(on?'#ffe066':'#ff8ad8')+';background:'+(on?'linear-gradient(160deg,#ffe06633,#000 75%)':'#ff8ad811')+(on?';box-shadow:0 0 0 2px #000,0 0 0 5px #ffe066':'')+'">'
+    +'<img src="'+imgOf(x,0)+'" alt="" style="width:110px;height:96px;object-fit:contain">'
+    +'<span style="font-size:'+nameFs(NAMES[x][0],18,150)+'px">'+esc(NAMES[x][0])+'</span>'
+    +'<span style="font-size:12px;color:#ddd">タイプ：'+TYPES[typeOf(x)]+(x>35?'　<span style="color:#ff8ad8">配合限定</span>':'')+'</span>'
+    +(on?'<span class="y" style="font-size:12px">▲ えらんでいる</span>':'')+'</button>'; };
+  const rng=k=>P.st[k][0]===P.st[k][1]?P.st[k][0]:P.st[k][0]+'〜'+P.st[k][1];
+  const rows=STAT_KEYS.map(k=>'<div style="display:grid;grid-template-columns:62px 1fr 78px 92px;gap:6px;align-items:center;font-size:14px"><span style="color:'+STAT_COL[k]+'">'+STAT_JP[k]+'</span>'+barHtml(P.st[k][1],CAP[k],STAT_COL[k])+'<span>約 '+rng(k)+'</span><span class="muted" style="font-size:12px">（親 '+a.s[k]+'／'+b.s[k]+'）</span></div>').join('');
+  const up=RES_KEYS.filter(k=>P.res[k]>0), dn=RES_KEYS.filter(k=>P.res[k]<0);
+  const sk=k=>SKILLS[k].n+(SKILLS[k].lv?['','Ⅰ','Ⅱ','Ⅲ'][SKILLS[k].lv]:'');
+  let h='<div style="font-size:19px">配合：どの子を うむ？ <span class="muted" style="font-size:13px">（行動'+ACTIONS.breed.act+'・'+ACTIONS.breed.med+'枚）</span></div>'
+   +'<div class="muted" style="font-size:13px;margin:2px 0 8px">'+esc(monName(a))+' ＋ '+esc(monName(b))+' から うまれるのは、この'+cs.length+'しゅるいの どれか。えらべます</div>'
+   +'<div class="row" style="align-items:stretch;gap:10px">'+cs.map(card).join('')+'</div>'
+   +'<div class="w" style="padding:10px;margin-top:10px;border-color:#ffe066"><div style="font-size:17px;margin-bottom:4px">'+esc(NAMES[sp][0])+'は だいたい こんな感じ <span class="muted" style="font-size:12px">（目安です。少しずつ ずれます）</span></div>'+rows
+   +'<div style="font-size:13px;margin-top:6px">ひきつぐ技：'+P.skills.map(sk).join('・')+'</div>'
+   +'<div style="font-size:13px;color:#c9b6ff">おぼえられる：'+P.fam.map(f=>FAM[f].n).join('・')+(P.famC.length?'　＋親から1つ（'+P.famC.map(f=>FAM[f].n).join('・')+(P.famC.length>1?' のどれか':'')+'）':'')+'</div>'
+   +'<div style="font-size:13px">'+(up.length?'<span style="color:#7fe0a0">つよい：'+up.map(k=>RES_JP[k]).join('・')+'</span>　':'')+(dn.length?'<span style="color:#ff8a8a">よわい：'+dn.map(k=>RES_JP[k]).join('・')+'</span>　':'')+(P.resC.length?'<span style="color:#7fe0a0">＋親から「つよい」を1つ（'+P.resC.map(k=>RES_JP[k]).join('・')+(P.resC.length>1?' のどれか':'')+'）</span>':'')+'</div>'
+   +'<div style="font-size:13px">配合'+P.gen+'代目：育ちは 0 から。のびしろ（育ちの上限）が '+growthCap(a.gen>=b.gen?a:b)+' → '+P.cap+' に ふえる</div></div>'
+   +'<div class="r" style="font-size:14px;margin-top:8px">'+esc(monName(a))+'と '+esc(monName(b))+'は いなくなり、この1体だけに なります。もどせません。</div>'
+   +'<div class="row" style="margin-top:8px"><button data-dobreed="1" style="font-size:19px;border-color:#ff8ad8;background:#ff8ad833">'+esc(NAMES[sp][0])+'を うむ（配合する）</button>'+back+'</div>';
+  return h;
+}
 function padTrain(s){
   if(padUI.m>=s.mons.length) padUI.m=0;
   const np=namePanel(s); if(np) return np+padMonList(s,false);
@@ -1139,6 +1197,7 @@ function padTrain(s){
   if(s.acts<=0){ return h+'<div class="w msg" style="margin-top:10px">今日の行動は おわり！　試合を まってね。</div>'+(tkLeft>0?'<div class="w" style="padding:12px;margin-top:10px"><div class="muted" style="font-size:13px;margin-bottom:6px">メダルで 行動を ふやすこともできます</div><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:10px">'+btn('ticket')+'</div></div>':''); }
   const m=s.mons[padUI.m];
   h+='<div class="w" style="padding:12px;margin-top:10px"><div class="muted" style="font-size:13px;margin-bottom:6px">「'+(m?esc(monName(m)):'')+'」を育てる（上のカードをタップで切りかえ）</div>';
+  if(padUI.menu==='breed') return h+breedPanel(s)+'</div>';
   if(padUI.menu==='practice'){
     const ups=m.skills.filter(k=>SKILLS[k].up);
     h+='<div style="font-size:18px;margin-bottom:6px">技の練習：なにを練習する？</div><div class="row">'
@@ -1148,7 +1207,7 @@ function padTrain(s){
   } else if(padUI.menu==='train_n'||padUI.menu==='train_h'){
     h+='<div style="font-size:18px;margin-bottom:6px">'+ACTIONS[padUI.menu].n+'：どの能力？</div><div class="row">'+['hp','mp','atk','def','spd','int'].map(k=>'<button data-stat="'+k+'" style="border-color:'+STAT_COL[k]+';color:'+STAT_COL[k]+';background:'+STAT_COL[k]+'22;font-size:18px;padding:10px 16px">'+STAT_JP[k]+'</button>').join('')+'<button class="sm" data-menu="">もどる</button></div>';
   } else {
-    h+='<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:10px">'+btn('train_n',' data-open="1"')+btn('train_h',' data-open="1"')+btn('practice')+btn('adv1')+btn('adv2')+btn('adv3')+btn('rest')+btn('herb')+btn('egg')+(s.mons.length>=2?btn('breed'):'')+btn('ticket')+'</div>';
+    h+='<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:10px">'+btn('train_n',' data-open="1"')+btn('train_h',' data-open="1"')+btn('practice')+btn('adv1')+btn('adv2')+btn('adv3')+btn('rest')+btn('herb')+btn('egg')+(s.mons.length>=2?btn('breed',' data-open="1"'):'')+btn('ticket')+'</div>';
   }
   return h+'</div>';
 }
@@ -1228,7 +1287,7 @@ function render(){
   window.scrollTo(0,sy);
 }
 document.addEventListener('click',e=>{
-  const t=e.target.closest('[data-pickg],[data-evo],[data-prac],[data-doname],[data-noname],[data-view],[data-h],[data-cfg],[data-absent],[data-move],[data-login],[data-logout],[data-sound],[data-pm],[data-act],[data-stat],[data-menu],[data-egg],[data-pmon],[data-tac],[data-pos],[data-ready],[data-bside],[data-bamt],[data-dobet],[data-cmd],[data-sk],[data-tgt]');
+  const t=e.target.closest('[data-pickg],[data-evo],[data-bsp],[data-dobreed],[data-prac],[data-doname],[data-noname],[data-view],[data-h],[data-cfg],[data-absent],[data-move],[data-login],[data-logout],[data-sound],[data-pm],[data-act],[data-stat],[data-menu],[data-egg],[data-pmon],[data-tac],[data-pos],[data-ready],[data-bside],[data-bamt],[data-dobet],[data-cmd],[data-sk],[data-tgt]');
   if(!t) return; const d=t.dataset;
   if(d.view){ VIEW=d.view; if(VIEW==='pad'&&!ME){ ME=S.students[0].id; handle(ME,'claim'); } padMsg=''; render(); return; }
   if(d.sound){ soundOn=!soundOn; ac()&&AC.resume&&AC.resume(); if(soundOn) playBgm(bgmName); else stopBgm(); render(); return; }
@@ -1259,6 +1318,8 @@ document.addEventListener('click',e=>{
   if(d.noname!=null){ padUI.nameDraft=''; send('rename',{m:+d.noname,name:''}); return; }
   if(d.pm!=null && S.phase==='train'){ padUI.m=+d.pm; padUI.menu=null; render(); return; }
   if(d.pm!=null && S.phase==='party'){ send('party',{m:+d.pm,ready:false}); return; }
+  if(d.bsp!=null){ padUI.bsp=+d.bsp; render(); return; }
+  if(d.dobreed){ padUI.menu=null; send('act',{m:0,a:'breed',sp:padUI.bsp}); return; }
   if(d.open){ padUI.menu=d.act; render(); return; }
   if(d.menu!=null){ padUI.menu=null; render(); return; }
   if(d.prac!=null){ padUI.menu=null; send('act',{m:padUI.m,a:'practice',k:d.prac||null}); return; }
