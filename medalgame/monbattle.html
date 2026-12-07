@@ -274,8 +274,7 @@ const TICKET_MAX=5;
 const ticketPrice=stu=>20*((stu.tk|0)+1);
 // やくそう：使うたびに値段が上がる（60→90→120→…）。次の掃除決め・もう一度育成からで もどる
 const herbPrice=stu=>60+30*(stu.hb|0);
-// バトルの調整値（シミュレーションで決める）。spellDef：じゅもんを受けるときの まもりの効き
-// spellDef：じゅもんを受けるときの まもりの効き（前は0.6）、defK：まもりの効き全体（前は1）。12-07 シミュレーションで決定
+// バトルの調整値。spellDef：じゅもんを受けるときの まもりの効き（前は0.6）、defK：まもりの効き全体（前は1）。12-07 シミュレーションで決定
 const BAL={spellDef:0.8,defK:2};
 const EVO=[60,150], BREED_MIN=40;
 let RNG=Math.random;
