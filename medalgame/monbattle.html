@@ -60,6 +60,38 @@ input,select{font-family:inherit;font-size:15px;background:#000;color:#fff;borde
 .padfield{min-height:330px}
 @media (max-width:700px){.padfield{min-height:250px}.padfield .mon img{max-width:22vw}}
 @keyframes flash{0%{background-color:#fff}100%{}}
+/* 縦型の対戦画面：左がグループ、右がグループ（色の枠と見出しで区別） */
+.vb{display:grid;grid-template-columns:minmax(0,1fr) minmax(200px,270px) minmax(0,1fr);gap:12px;align-items:stretch}
+.vside{border:4px solid;border-radius:12px;overflow:hidden;display:flex;flex-direction:column;background:#050505}
+.vhead{display:flex;justify-content:space-between;align-items:center;padding:4px 14px;color:#000;font-size:24px}
+.vhead small{font-size:15px}
+.vrows{flex:1;display:flex;flex-direction:column;gap:6px;padding:8px}
+.vrow{flex:1;display:flex;align-items:center;gap:10px;padding:4px 10px;border-radius:10px;border:2px solid #444;position:relative;background:#000}
+.vrow.rev{flex-direction:row-reverse}
+.vrow.act{border:3px solid #ffe066;box-shadow:0 0 14px rgba(255,224,102,.55)}
+.vrow.hit{border:3px solid #ff4d4d}
+.vimg{width:84px;height:84px;flex:none;position:relative;display:flex;align-items:center;justify-content:center;background:rgba(255,255,255,.04);border-radius:8px}
+.vimg img{width:80px;height:80px;object-fit:contain;filter:drop-shadow(0 3px 3px rgba(0,0,0,.6))}
+.vrow.rev .vimg img{transform:scaleX(-1)}
+.vrow.dead .vimg img{filter:grayscale(1) brightness(.45)}
+.vinfo{flex:1;min-width:0;display:flex;flex-direction:column;gap:4px}
+.vname{display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:20px;line-height:1.15}
+.vname>span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:100%}
+.vbar{display:flex;align-items:center;gap:6px;font-size:16px}
+.vbar b{width:16px;font-weight:normal}
+.vbar .bar{flex:1;height:13px;border-radius:7px;margin:0}
+.vbar.m .bar{height:9px}
+.vbar span{width:72px;text-align:right}
+.vbar.m span{font-size:14px;color:#bbb}
+.vcen{border:3px solid #fff;border-radius:12px;background:#111 url(mb-assets/bg/bg_arena.webp) center/cover;display:flex;align-items:center;justify-content:center;padding:8px;min-height:380px}
+.vcard{position:relative;background:rgba(0,0,0,.8);border:2px solid #fff;border-radius:10px;padding:10px 8px;width:100%;max-width:236px;display:flex;flex-direction:column;align-items:center;gap:3px;text-align:center}
+.vcard .big{position:relative;width:110px;height:100px;display:flex;align-items:center;justify-content:center}
+.vcard .big img{width:104px;height:96px;object-fit:contain}
+.vcard .many{display:flex;flex-wrap:wrap;justify-content:center;gap:4px}
+.vcard .many>div{position:relative;width:58px;height:58px}
+.vcard .many img{width:56px;height:56px;object-fit:contain}
+.vcard .many .num{font-size:20px}
+@media (max-width:820px){.vb{grid-template-columns:minmax(0,1fr) 170px minmax(0,1fr);gap:8px}.vimg{width:66px;height:66px}.vimg img{width:62px;height:62px}.vname{font-size:16px}.vhead{font-size:20px}.vbar span{width:58px;font-size:13px}.vcard .big img{width:80px;height:76px}.vcen{min-height:320px}}
 .msg{padding:12px 22px;font-size:24px;line-height:1.45;min-height:118px;white-space:pre-line}
 table.t{border-collapse:collapse;width:100%}
 table.t td,table.t th{border:1px solid #333;padding:6px;text-align:center}
@@ -877,10 +909,61 @@ function hostParty(){
   h+='</div><div class="w msg" style="margin-top:14px">'+gname(P.playing[0])+'と '+gname(P.playing[1])+'の たたかいが はじまる！\n<span class="muted" style="font-size:18px">ならびの まえにいる モンスターほど ねらわれやすい</span></div></div>';
   return h;
 }
+const GCOL=['#ff6b6b','#5aa9ff','#3ddc84','#ffe066'];
+function unitTags(u){
+  const bf=u.dbuf||u.buf||{}, df=u.ddbf||u.dbf||{}, t=(l,c)=>'<span class="buf'+(c?' down':'')+'" style="font-size:13px'+(c&&c!==1?';color:'+c+';border-color:'+c:'')+'">'+l+'</span>';
+  return ['atk','def','spd'].map(k=>(bf[k]>0?t(STAT_JP[k]+'↑'):'')+(df[k]>0?t(STAT_JP[k]+'↓',1):'')).join('')
+    +(u.sts&&u.sts.psn>0?t('どく','#c49bff'):'')+(u.sts&&u.sts.par>0?t('マヒ','#ffe066'):'')
+    +(u.seal&&u.seal.spell>0?t('じゅもん×',1):'')+(u.seal&&u.seal.phys>0?t('とくぎ×',1):'')
+    +(u.defend&&S.cur.B.anim?t('ぼうぎょ','#8ac4ff'):'');
+}
+// 縦型：モンスター1体の行（絵のすぐ横に名前・HP・MP・状態）
+function vRow(u,rev){
+  const an=S.cur.B.anim, hp=u.dhp!=null?u.dhp:u.hp, dead=hp<=0, low=!dead&&hp/u.maxhp<0.25;
+  const hit=an&&an.hits.find(h=>h.uid===u.uid);
+  const cls='vrow'+(rev?' rev':'')+(dead?' dead':'')+(an&&an.actor===u.uid?' act':'')+(hit&&(hit.v<0)?' hit hitbox':hit&&hit.v>0?' healbox':'');
+  let img='<div class="vimg'+(hit&&hit.v<0?' shake':'')+(hit&&hit.miss?' dodge':'')+(an&&an.dead===u.uid?' blink':'')+'"><img src="'+imgOf(u.sp,u.st)+'" alt="">';
+  if(hit&&hit.v) img+='<div class="num" style="color:'+(hit.v>0?'#5ee08a':'#ff5a5a')+'">'+(hit.v>0?'+'+hit.v:hit.v)+'</div>';
+  if(hit&&hit.miss) img+='<div class="num" style="color:#8ac4ff;font-size:20px">ミス</div>';
+  img+='</div>';
+  const nc=dead?'#ff5555':low?'#ffb347':'#fff';
+  return '<div class="'+cls+'">'+img+'<div class="vinfo"><div class="vname"><span style="color:'+nc+'">'+esc(u.name)+(dead?'　しに':'')+'</span>'+(u.ex?'<span class="buf" style="font-size:12px">借り</span>':'')+unitTags(u)+'</div>'
+    +'<div class="vbar"><b style="color:#3ddc84">H</b>'+barHtml(hp,u.maxhp,hpCol(hp,u.maxhp))+'<span>'+Math.max(0,hp)+'/'+u.maxhp+'</span></div>'
+    +'<div class="vbar m"><b style="color:#4da6ff">M</b>'+barHtml(dead?0:u.mp,u.maxmp,'#4da6ff')+'<span>'+(dead?0:u.mp)+'/'+u.maxmp+'</span></div></div></div>';
+}
+function vSide(side){
+  const P=S.cur, B=P.B, g=P.playing[side], c=GCOL[g];
+  const alive=B.sides[side].filter(u=>(u.dhp!=null?u.dhp:u.hp)>0).length;
+  const head=side===0?'<span>グループ'+GROUPS[g]+'</span><small>のこり '+alive+'体</small>':'<small>のこり '+alive+'体</small><span>グループ'+GROUPS[g]+'</span>';
+  return '<div class="vside" style="border-color:'+c+'"><div class="vhead" style="background:'+c+'">'+head+'</div><div class="vrows">'+B.sides[side].map(u=>vRow(u,side===1)).join('')+'</div></div>';
+}
+// まん中：だれが → だれに（技の名前とダメージ）
+function vCenter(){
+  const P=S.cur, B=P.B, an=B.anim, all=B.sides.flat();
+  const tag=u=>'<div style="font-size:14px;color:'+GCOL[P.playing[u.side]]+'">グループ'+GROUPS[P.playing[u.side]]+'</div>';
+  let h='<div class="vcen'+(an&&an.crit?' flash':'')+'"><div class="vcard">';
+  const actor=an&&all.find(u=>u.uid===an.actor);
+  if(actor){
+    const line=String(B.msg||'').split('\n')[0], m=line.match(/の (.+?)！/);
+    h+=tag(actor)+'<div class="big"><img src="'+imgOf(actor.sp,actor.st)+'" alt="" style="filter:drop-shadow(0 0 10px #ffe066)'+(actor.side===1?';transform:scaleX(-1)':'')+'"></div><div style="font-size:18px">'+esc(actor.name)+'</div>';
+    if(m) h+='<div style="font-size:19px;color:#ffe066;margin-top:2px">'+esc(m[1])+'</div>';
+    const hits=an.hits.map(x=>({x,u:all.find(u=>u.uid===x.uid)})).filter(o=>o.u&&o.u.uid!==actor.uid);
+    if(hits.length){
+      h+='<svg width="36" height="30" viewBox="0 0 40 34" aria-hidden="true"><path d="M20 2v24M8 16l12 14 12-14" fill="none" stroke="#ffe066" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+      const num=x=>x.v?'<div class="num" style="color:'+(x.v>0?'#5ee08a':'#ff5a5a')+'">'+(x.v>0?'+'+x.v:x.v)+'</div>':x.miss?'<div class="num" style="color:#8ac4ff;font-size:20px">ミス</div>':'';
+      const fx=an.fx?'<img class="fx" src="mb-assets/fx/'+an.fx+'.webp" data-k="'+an.id+'" alt="">':'';
+      if(hits.length===1){ const o=hits[0]; h+=tag(o.u)+'<div class="big'+(o.x.v<0?' shake':'')+'"><img src="'+imgOf(o.u.sp,o.u.st)+'" alt=""'+(o.u.side===1?' style="transform:scaleX(-1)"':'')+'>'+fx+num(o.x)+'</div><div style="font-size:18px">'+esc(o.u.name)+'</div>'; }
+      else { h+=tag(hits[0].u)+'<div class="many">'+hits.map(o=>'<div class="'+(o.x.v<0?'shake':'')+'"><img src="'+imgOf(o.u.sp,o.u.st)+'" alt="">'+num(o.x)+'</div>').join('')+'</div>'+fx.replace('class="fx"','class="fx" style="top:70%"'); }
+    }
+  } else {
+    h+='<div style="font-size:16px;color:'+GCOL[P.playing[0]]+'">グループ'+GROUPS[P.playing[0]]+'</div><div style="font-size:52px;color:#ffe066;line-height:1.2">VS</div><div style="font-size:16px;color:'+GCOL[P.playing[1]]+'">グループ'+GROUPS[P.playing[1]]+'</div>';
+    if(B.phase==='input') h+='<div style="font-size:15px;margin-top:8px">コマンドを えらんでいます…</div>';
+  }
+  return h+'</div></div>';
+}
 function battleCore(){
   const P=S.cur, B=P.B;
-  let h='<div style="display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-bottom:10px"><div class="grid4">'+B.sides[0].map(u=>statusBox(u)).join('')+'</div><div class="grid4">'+B.sides[1].map(u=>statusBox(u)).join('')+'</div></div>';
-  h+='<div class="field'+(B.anim&&B.anim.crit?' flash':'')+'" style="background-image:url(mb-assets/bg/bg_arena.webp)"><div class="line">'+B.sides[1].map(u=>monHtml(u,120)).join('')+'</div><div class="line">'+B.sides[0].map(u=>monHtml(u,150)).join('')+'</div></div>';
+  let h='<div class="vb">'+vSide(0)+vCenter()+vSide(1)+'</div>';
   let extra='';
   if(B.phase==='input'){ const left=Math.max(0,Math.ceil((B.deadline-Date.now())/1000)); const done=B.need.filter(id=>B.got[id]).length; extra='\n<span class="y">入力 '+done+' / '+B.need.length+' 人　のこり '+left+'秒</span>'; }
   h+='<div class="row" style="margin-top:12px;align-items:stretch"><div class="w msg" style="flex:1">'+msgHtml(B.msg)+extra+'</div>'+betBox()+'</div>';
