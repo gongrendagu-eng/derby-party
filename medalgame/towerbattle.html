@@ -400,10 +400,13 @@ if(MG.qs.get('mg')&&MG.qs.get('view')) viewMain(); else if(MG.qs.get('mg')) padM
    ========================================================= */
 let HOST=null, SESS=null, CI=null, CB={}, TB='', G=null, HCTX=null;
 const CFG_KEY='mg.tb.cfg';
-const C=(()=>{ let c={}; try{ c=JSON.parse(localStorage.getItem(CFG_KEY))||{}; }catch(e){} return {fee:c.fee!=null?c.fee:50,map:c.map||'random',tmode:['auto','manual','self'].includes(c.tmode)?c.tmode:'auto',cpu:c.cpu!=null?c.cpu:1,spot:SPOT_RULES.includes(c.spot)?c.spot:TERR.rule,bal:SIM.RULE_KEYS.includes(c.bal)?c.bal:'new'}; })();
+const C=(()=>{ let c={}; try{ c=JSON.parse(localStorage.getItem(CFG_KEY))||{}; }catch(e){} return {fee:c.fee!=null?c.fee:50,map:c.map||'random',tmode:['auto','manual','self'].includes(c.tmode)?c.tmode:'auto',cpu:c.cpu!=null?c.cpu:1,spot:SPOT_RULES.includes(c.spot)?c.spot:TERR.rule,bal:SIM.RULE_KEYS.includes(c.bal)?c.bal:'new',full:c.full!=null?c.full:1,fwait:c.fwait||60,rwait:c.rwait||20}; })();
 SIM.setRule(C.bal);   // ルール(新ルール/今までのルール)。iPadは届いた st.bal に合わせる
 const saveCfg=()=>{ try{ localStorage.setItem(CFG_KEY,JSON.stringify(C)); }catch(e){} };
-const M={ph:'lobby',team:{},role:{},deck:{},slot:{},paid:{},pool:0,res:null,got:{},map:'forest',seed:1,spot:{},busy:false};
+const M={ph:'lobby',team:{},role:{},deck:{},slot:{},paid:{},pool:0,res:null,got:{},map:'forest',seed:1,spot:{},busy:false,adl:0,rdl:0};
+// 全自動(通常モードだけ):チームに2人以上いれば、先生が押さなくても時間で試合を始め、結果のあとも自動でつぎの試合へ
+const AUTO=()=>NORMAL&&!!C.full, AUTO_MIN=2;
+const autoReady=s=>!!M.role[s]&&(M.role[s]==='cmd'||(Array.isArray(M.deck[s])&&M.deck[s].length===3));
 // ロビーのマップ(クリスタルを置ける場所の判定に使う)
 let PMAP={k:'',mp:null}; function prevMap(){ const k=M.map+':'+M.seed; if(PMAP.k!==k) PMAP={k,mp:SIM.genMap('team',M.map,M.seed)}; return PMAP.mp; }
 const spotOK=(t,k)=>!!k&&SIM.crystalSpots(prevMap(),t,C.spot).some(q=>q[0]===k[0]&&q[1]===k[1]);
@@ -512,7 +515,7 @@ function writeMe(sid){
   HOST.be.set(TB+'/me/'+v,{ph:M.ph,team:t,role:M.role[sid]||'',deck:M.deck[sid]||'',slot:M.slot[sid]!=null?M.slot[sid]:-1,b:bal(sid),paid:M.paid[sid]||0,got:M.got[sid]||0,t:now()}).catch(()=>{});
 }
 function stDoc(){
-  const d={ph:M.ph,map:M.map,seed:M.seed,fee:Math.max(0,Math.floor(+C.fee||0)),prep:TEAM_CFG.prep,tl:SIM.TIME_LIMIT,pool:M.pool,t:now(),rule:C.spot,tm:C.tmode,bal:C.bal};
+  const d={ph:M.ph,map:M.map,seed:M.seed,fee:Math.max(0,Math.floor(+C.fee||0)),prep:TEAM_CFG.prep,tl:SIM.TIME_LIMIT,pool:M.pool,t:now(),rule:C.spot,tm:C.tmode,bal:C.bal,auto:AUTO()?1:0};
   if(G&&G.terr&&M.ph!=='lobby') d.cr=G.terr.core.map(k=>k.slice());
   else { d.cr=lobbyCr(); d.sp=[0,1,2,3].map(t=>spotOK(t,M.spot[t])?1:0); }
   d.n=[0,1,2,3].map(t=>membersOf(t).length);
@@ -546,7 +549,8 @@ function frameDoc(){
 function tick(){
   const t=now(), dt=lastTick?Math.min(0.25,(t-lastTick)/1000):0; lastTick=t;
   if(!HOST) return;
-  if(M.ph==='lobby'){ if(lobbyDirty&&t-lastTm>300){ lobbyDirty=false; lastTm=t; pubLobby(); } }
+  if(M.ph==='lobby'){ if(lobbyDirty&&t-lastTm>300){ lobbyDirty=false; lastTm=t; pubLobby(); } if(AUTO()&&!M.busy) autoLobby(t); }
+  else if(M.ph==='result'&&AUTO()&&!M.busy&&M.rdl&&t>=M.rdl){ M.rdl=0; nextMatch(); }
   else if(M.ph==='play'&&G){
     // iPadが画面を開いていない役割はCPUが代わりに動かす(戻ってくれば本人にもどる)
     G.players.forEach((p,slot)=>{ const sid=slotSid(slot); p.human=!!(sid&&isHere(sid)); });
@@ -557,6 +561,20 @@ function tick(){
     if(G.over) finishMatch();
   }
   if(panelDirty&&!M.busy){ panelDirty=false; renderSide(); }
+}
+// 全自動:ロビーの締め切りを決める(全員が役割と3枠を決めたら、残り10秒に縮める)
+function autoLobby(t){
+  const inT=people().filter(s=>M.team[s]>=0);
+  if(inT.length<AUTO_MIN){ M.adl=0; }
+  else{ if(!M.adl) M.adl=t+Math.max(10,+C.fwait||60)*1000;
+    if(inT.every(autoReady)) M.adl=Math.min(M.adl,t+10000);
+    if(t>=M.adl){ M.adl=0; startMatch(true); return; } }
+  const el=$('#autoNote'); if(el) el.textContent=autoText(t);
+}
+function autoText(t){
+  if(!AUTO()) return '';
+  if(!M.adl) return `全自動:チームに${AUTO_MIN}人以上入ると、自動で試合の準備が始まります`;
+  return `全自動:あと${Math.max(0,Math.ceil((M.adl-t)/1000))}秒で試合がはじまります(全員が役割と3枠を決めたら早まります)`;
 }
 function hostDraw(){
   const c=HCTX, W=c.W, H=c.H;
@@ -573,9 +591,11 @@ function hostDraw(){
     drawHud(c,R,W,{top:'チーム戦・'+(MAPS[M.map]||MAPS.forest).label,big:'チーム分け中',names});
     c.fillStyle='rgba(0,0,0,.55)'; rr(c,W/2-380,H/2-70,760,140,18); c.fill();
     otxt(c,C.tmode==='self'?'iPadで班(1〜4班)と役割を選んでね':'iPadで役割と3枠を選んでね',W/2,H/2-22,40,'#ffe14a'); otxt(c,'前線・後衛・工兵・司令塔 ／ 参加料 '+Math.max(0,Math.floor(+C.fee||0))+'枚',W/2,H/2+30,26,'#fff');
+    if(AUTO()&&M.adl){ c.fillStyle='rgba(0,0,0,.55)'; rr(c,W/2-300,H/2+80,600,56,14); c.fill(); otxt(c,'あと '+Math.max(0,Math.ceil((M.adl-now())/1000))+' 秒で試合開始',W/2,H/2+108,32,'#7be0ff'); }
   }
 }
 function drawResultOverlay(c,W,H){
+  if(AUTO()&&M.rdl) otxt(c,'あと '+Math.max(0,Math.ceil((M.rdl-now())/1000))+' 秒でつぎの試合へ',W/2,H/2+215,26,'#ffe14a');
   c.fillStyle='rgba(0,0,0,.6)'; rr(c,W/2-420,H/2-190,840,380,20); c.fill();
   otxt(c,'結果',W/2,H/2-150,40,'#ffe14a');
   M.res.ranks.forEach((r,i)=>{ const y=H/2-90+i*64; c.fillStyle=TC[r.team]; rr(c,W/2-380,y-26,760,52,12); c.fill();
@@ -615,10 +635,14 @@ function renderLobby(side){
       <span>マップ</span><select id="map"><option value="random"${C.map==='random'?' selected':''}>おまかせ(ランダム)</option>${MAP_ORDER.map(k=>`<option value="${k}"${C.map===k?' selected':''}>${MAPS[k].label}</option>`).join('')}</select>
       <span>クリスタル</span><select id="spot">${SPOT_RULES.map(k=>`<option value="${k}"${C.spot===k?' selected':''}>${SPOT_RULE_NAMES[k]}</option>`).join('')}</select>
       <span>ルール</span><select id="bal">${SIM.RULE_KEYS.map(k=>`<option value="${k}"${C.bal===k?' selected':''}>${SIM.RULE_NAMES[k]}</option>`).join('')}</select>
+      ${NORMAL?`<span>全自動</span><label style="font-weight:800"><input type="checkbox" id="full" ${C.full?'checked':''} style="width:auto"> 先生が押さなくても時間で始める</label>
+      <span>役割を選ぶ時間(秒)</span><input id="fwait" type="number" min="20" max="300" step="10" value="${C.fwait}">
+      <span>結果を見せる時間(秒)</span><input id="rwait" type="number" min="5" max="120" step="5" value="${C.rwait}">`:''}
       <span>CPUの強さ</span><select id="cpu">${['よわい','ふつう','つよい'].map((x,i)=>`<option value="${i}"${+C.cpu===i?' selected':''}>${x}</option>`).join('')}</select></div>
       <p class="note"><b>${SIM.RULE_NAMES[C.bal]}</b>:${SIM.RULE_DESC[C.bal]}。うまくいかないときは「今までのルール」にもどせます。</p>
       <p class="note">クリスタルの場所は、各チームの司令塔がiPadで決めます(決めなかったチームはランダム)。まわりの3×3マスが最初の陣地で、工兵がゴールドでとなりのマスを広げます。</p>
       <p class="note">参加料の合計 <b>${yen(pool)}枚</b> を、1位60%・2位30%・3位10%・4位0% でチームに配り、チームの中で同じ枚数ずつ分けます(人のいるチームだけで順位を数えます)。${short.length?`<br>参加料に足りない ${short.length}人 は、持っている分だけ払います。`:''}</p>
+      ${AUTO()?`<p class="note" id="autoNote" style="font-weight:800;color:#1d6fd6">${esc(autoText(now()))}</p>`:''}
       <button class="btn pri big" id="go" ${inT.length?'':'disabled'}>試合をはじめる(6分)</button>
       <p class="note">はじめると参加料を集めます。役割を選んでいない人には、空いている役割を自動で割り当てます。</p></div>
     <details class="box" ${C.tmode!=='auto'?'open':''}><summary style="font-weight:800">参加者(${ps.length}人・チームに入っている ${inT.length}人)</summary><ul class="pl">${ps.map(s=>{ const t=M.team[s];
@@ -633,6 +657,9 @@ function renderLobby(side){
   $('#fee').onchange=e=>{ C.fee=Math.max(0,Math.floor(+e.target.value||0)); saveCfg(); lobbyDirty=panelDirty=true; };
   $('#map').onchange=e=>{ C.map=e.target.value; saveCfg(); newPreview(); panelDirty=true; };
   $('#cpu').onchange=e=>{ C.cpu=+e.target.value; saveCfg(); };
+  if($('#full')){ $('#full').onchange=e=>{ C.full=e.target.checked?1:0; saveCfg(); M.adl=0; pubLobby(); panelDirty=true; };
+    $('#fwait').onchange=e=>{ C.fwait=Math.max(20,Math.min(300,Math.floor(+e.target.value||60))); saveCfg(); M.adl=0; panelDirty=true; };
+    $('#rwait').onchange=e=>{ C.rwait=Math.max(5,Math.min(120,Math.floor(+e.target.value||20))); saveCfg(); }; }
   $('#bal').onchange=e=>{ C.bal=SIM.setRule(e.target.value); saveCfg(); pubLobby(); lobbyDirty=panelDirty=true; };
   $('#spot').onchange=e=>{ C.spot=e.target.value; saveCfg(); M.spot={}; lobbyDirty=panelDirty=true; };
   $('#go').onclick=startMatch;
@@ -650,17 +677,18 @@ function renderResult(side){
     <p class="note">参加料の合計 ${yen(R.pool)}枚 を配りました。${R.reason==='time'?'時間切れのため、クリスタルHPの割合で順位を決めました。':''}</p></div>
     <div class="teams">${[0,1,2,3].map(t=>roster(t)).join('')}</div>
     <div class="box" style="margin-top:12px"><h2>いまのメダル</h2><ul class="pl">${people().slice().sort((a,b)=>bal(b)-bal(a)).map(s=>`<li><span class="nm">${esc(nm(s))}</span>${M.team[s]>=0?`<small style="color:${TC[M.team[s]]}">${TN[M.team[s]]}</small>`:'<small>観戦</small>'}<small>${M.got[s]?'+'+yen(M.got[s]):''}${M.paid[s]?' −'+yen(M.paid[s]):''}</small><b>${yen(bal(s))}枚</b></li>`).join('')}</ul>
-    <button class="btn pri" id="again">つぎの試合へ(ロビーにもどる)</button>
+    <button class="btn pri" id="again">つぎの試合へ(ロビーにもどる)</button>${AUTO()?`<p class="note" style="font-weight:800;color:#1d6fd6">全自動:結果を ${C.rwait}秒 見せたら、自動でつぎの試合の準備にもどります</p>`:''}
     ${NORMAL?'<p class="note">メダルは、いまの手持ちのまま続けます。終わるときは、右上の「ゲームを止める」で全員の貯金にもどします。</p>':`<p class="note">同じメンバーで、いまのメダルのまま続けます。タワーバトルを終えるときは、右上の「${CI.last?'結果を出す':esc(CI.next)+'へ進む'}」を押してください。</p>`}</div>`;
   if($('#again')) $('#again').onclick=nextMatch;
 }
 /* ---- 試合の開始・終了 ---- */
-async function startMatch(){
+async function startMatch(auto){
   if(M.ph!=='lobby'||M.busy) return;
+  if(auto!==true) auto=false;
   const fee=Math.max(0,Math.floor(+C.fee||0)), inT=people().filter(s=>M.team[s]>=0);
-  if(!inT.length) return toast('チームに入っている人がいません');
+  if(!inT.length){ if(!auto) toast('チームに入っている人がいません'); return; }
   const noRole=inT.filter(s=>!M.role[s]), unsel=people().filter(s=>M.team[s]===-2);
-  if(!confirm(`試合をはじめますか?\n${inT.length}人 から参加料 ${fee}枚 ずつ集めます(足りない人は持っている分だけ)。${noRole.length?`\n役割を選んでいない ${noRole.length}人 には、空いている役割を割り当てます。`:''}${unsel.length?`\n班を選んでいない ${unsel.length}人 は観戦になります。`:''}`)) return;
+  if(!auto&&!confirm(`試合をはじめますか?\n${inT.length}人 から参加料 ${fee}枚 ずつ集めます(足りない人は持っている分だけ)。${noRole.length?`\n役割を選んでいない ${noRole.length}人 には、空いている役割を割り当てます。`:''}${unsel.length?`\n班を選んでいない ${unsel.length}人 は観戦になります。`:''}`)) return;
   M.busy=true;
   try{
     // 役割を割り当てて、スロット(チーム×4+役割)を決める
@@ -674,7 +702,7 @@ async function startMatch(){
     if(NORMAL) await HOST.be.set(HOST.S+'/tbhold',M.paid).catch(()=>{}); else await saveCB({tb:{fee:M.paid,at:now()}});
     G=SIM.newGame({mode:'team',map:M.map,seed:M.seed,prep:TEAM_CFG.prep,cpuLevel:clamp(+C.cpu||0,0,2),decks,humans,rule:C.bal,spotRule:C.spot,spots:[0,1,2,3].map(t=>spotOK(t,M.spot[t])?M.spot[t]:null)});
     G.zones=[0,4,8,12].map(i=>G.L.zones[i]);
-    M.ph='play'; M.res=null; acc=0; lastMsgT=-1;
+    M.ph='play'; M.res=null; M.adl=0; acc=0; lastMsgT=-1;
     people().forEach(writeMe); HOST.be.set(TB+'/st',stDoc()).catch(()=>{}); lobbyDirty=panelDirty=true;
   }finally{ M.busy=false; }
 }
@@ -698,7 +726,7 @@ async function finishMatch(){
   M.busy=true;
   try{
     const p=computePayout(); M.got=p.got; for(const s of Object.keys(p.got)) await moveMedals(s,p.got[s]);
-    M.res={ranks:p.ranks,pool:p.pool,reason:p.reason}; M.ph='result';
+    M.res={ranks:p.ranks,pool:p.pool,reason:p.reason}; M.ph='result'; M.rdl=now()+Math.max(5,+C.rwait||20)*1000;
     if(NORMAL){ await HOST.be.remove(HOST.S+'/tbhold').catch(()=>{}); await settleLeavers(); } else await saveCB();      // 参加料の預かり(tb)を消して、配当後の枚数を保存
     HOST.be.set(TB+'/f',frameDoc()).catch(()=>{}); HOST.be.set(TB+'/st',stDoc()).catch(()=>{});
     [0,1,2,3].forEach(i=>HOST.be.set(TB+'/tm/'+i,teamDoc(i)).catch(()=>{}));
@@ -709,7 +737,7 @@ async function abortMatch(){
   if(M.ph!=='play') return;
   M.busy=true;
   try{ for(const s of Object.keys(M.paid)) await moveMedals(s,M.paid[s]); M.paid={}; M.pool=0; if(NORMAL){ await HOST.be.remove(HOST.S+'/tbhold').catch(()=>{}); await settleLeavers(); } else await saveCB();
-    G=null; M.ph='lobby'; M.slot={}; newPreview(); people().forEach(writeMe); lobbyDirty=true; toast('試合を中止して、参加料を返しました');
+    G=null; M.ph='lobby'; M.adl=0; M.slot={}; newPreview(); people().forEach(writeMe); lobbyDirty=true; toast('試合を中止して、参加料を返しました');
   }finally{ M.busy=false; panelDirty=true; }
 }
 // 通常モード:試合中に「やめる」を押した人を、配当のあとで貯金にもどす
@@ -717,7 +745,7 @@ async function settleLeavers(){ for(const s of Object.keys(HOST.acc())){ const x
 // 結果のあと、同じメンバーでつぎの試合へ(通常モード・掃除決めとも)
 async function nextMatch(){
   if(M.ph!=='result'||M.busy) return;
-  M.ph='lobby'; G=null; M.slot={}; M.paid={}; M.pool=0; M.got={}; M.res=null; M.role={}; M.deck={}; lastMsgT=-1;
+  M.ph='lobby'; M.adl=0; M.rdl=0; G=null; M.slot={}; M.paid={}; M.pool=0; M.got={}; M.res=null; M.role={}; M.deck={}; lastMsgT=-1;
   await HOST.be.remove(TB+'/f').catch(()=>{});
   newPreview(); if(C.tmode==='auto') autoTeams(true); people().forEach(writeMe); HOST.be.set(TB+'/st',stDoc()).catch(()=>{}); pubLobby(); lobbyDirty=panelDirty=true;
 }
@@ -872,7 +900,7 @@ function padRender(){
 function lobbyRender(){
   P.ctx=null; document.body.classList.remove('playing');
   const me=P.me, st=P.st, tm=P.tm||{roles:{}};
-  const key=JSON.stringify(['lobby',me.team,me.role,me.deck,tm.roles,st.fee,me.b,P.pick,st.rule,st.map,st.seed,st.tm,me.team===-2?st.n:0,st.bal]); if(key===P.lastKey) return; P.lastKey=key; P.lctx=null;
+  const key=JSON.stringify(['lobby',me.team,me.role,me.deck,tm.roles,st.fee,me.b,P.pick,st.rule,st.map,st.seed,st.tm,me.team===-2?st.n:0,st.bal,st.auto]); if(key===P.lastKey) return; P.lastKey=key; P.lctx=null;
   if(me.team===-2) return hanPick();
   if(me.team<0) return void (app.innerHTML=`<div class="pwrap"><div class="pc"><h2>あなたは観戦です</h2><p class="note">今回の試合はプロジェクターで観戦してね。参加料は払わず、メダルはそのままです(いま ${yen(me.b)}枚)。</p></div></div>`);
   const col=TC[me.team], role=me.role;
@@ -883,7 +911,7 @@ function lobbyRender(){
   const done=Array.isArray(me.deck)&&me.deck.length===3;
   app.innerHTML=`<div class="pwrap">
     <div class="pc" style="border-color:${col}"><h2><span style="color:${col}">■</span> あなたは ${st.tm==='self'?HAN(me.team)+'('+TN[me.team]+'チーム)':TN[me.team]+'チーム'}</h2>${st.tm==='self'?'<button class="pbtn" id="hanRe" style="margin:0 0 8px">班を選び直す</button>':''}
-      <p class="note">チームの人と相談して、役割を1つ選んでね。だれも選ばなかった役割はCPUが担当します。参加料 ${yen(st.fee)}枚(いま ${yen(me.b)}枚)。</p>
+      ${st.auto?'<p class="note" style="color:#7be0ff;font-weight:800">時間になると自動で試合が始まります。早めに役割と3枠を決めてね(役割を選ばないと、空いている役割になります)。</p>':''}<p class="note">チームの人と相談して、役割を1つ選んでね。だれも選ばなかった役割はCPUが担当します。参加料 ${yen(st.fee)}枚(いま ${yen(me.b)}枚)。</p>
       <div class="roles">${ROLES.map(r=>{ const mine=role===r, taken=!mine&&tm.roles&&tm.roles[r];
         return `<button class="role ${mine?'me':''} ${taken?'taken':''}" data-r="${r}" ${taken?'disabled':''}><b>${RN[r]}${mine?' ✓':taken?'(選ばれた)':''}</b><small>${ROLE_DESC[r]}</small></button>`; }).join('')}</div></div>
     ${role==='cmd'?`<div class="pc"><h2>司令塔はカードを持ちません</h2><p class="note">試合中は、チーム金庫のゴールドを前線・後衛・工兵に +10/+50/+100 で配ります。金鉱を建てる・狙う相手を決める(30秒ごと)・アイテムに回収隊を送るのも司令塔です。</p></div>`
@@ -1038,7 +1066,7 @@ function resultRender(){
   app.innerHTML=`<div class="pwrap"><div class="pc"><h2>${mine?`${TN[me.team]}チームは ${mine.rank}位!`:'試合が終わりました'}</h2>
     <p class="note">${me.slot>=0?`参加料 ${yen(me.paid)}枚 → 配当 ${yen(me.got)}枚`:'観戦でした'} ・ いまのメダル <b style="color:#ffd86b;font-size:20px">${yen(me.b)}枚</b></p>
     ${res.ranks.map(r=>`<div style="display:flex;justify-content:space-between;background:${TC[r.team]};border-radius:12px;padding:8px 12px;margin:6px 0;font-weight:800"><span>${r.rank}位 ${TN[r.team]}チーム</span><span>${r.n?`1人 ${yen(r.each)}枚`:'CPU'}</span></div>`).join('')}
-    <p class="note">先生がつぎに進むまで待ってね。</p></div></div>`;
+    <p class="note">${P.st.auto?'まもなく自動でつぎの試合の準備にもどります。':'先生がつぎに進むまで待ってね。'}</p></div></div>`;
 }
 </script>
 </body>

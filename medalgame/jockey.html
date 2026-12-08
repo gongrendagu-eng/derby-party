@@ -1144,7 +1144,7 @@ const gateRun=()=>S.horses.map((h,i)=>({x:0,lane:i/Math.max(1,S.H-1),fin:null,pl
    ========================================================================= */
 let HOST=null, JD='', HERE=new Set(), IN={}, SESS=null, CB={}, cbT=null;
 const CFG_LS='mg.jockey.cfg';
-const C=Object.assign({betSec:60,resSec:25,jmax:8,nh:10,dist:1600,b1:30,b2:15,b3:5,rake:10,auto:1},(()=>{ try{ return JSON.parse(localStorage.getItem(CFG_LS))||{}; }catch(e){ return {}; } })());
+const C=Object.assign({betSec:60,resSec:25,jmax:8,nh:10,dist:1600,b1:30,b2:15,b3:5,rake:10,auto:1,full:1,fwait:15},(()=>{ try{ return JSON.parse(localStorage.getItem(CFG_LS))||{}; }catch(e){ return {}; } })());
 const saveCfg=()=>{ try{ localStorage.setItem(CFG_LS,JSON.stringify(C)); }catch(e){} };
 const M={ph:'wait',rid:0,dl:0,hs:[],jk:{},bets:{},res:{},rv:{},lastJ:new Set(),R:null,mem:[],msg:'',busy:false,gateAt:0,ord:null,finT:0,inW:{},inT:{},sayT:0,telSeq:0,tel:null,said:{},resOrd:null,ck:'kyoshitsu',rh:false,D:1600};
 let stDirty=true, panelDirty=true, lastSt=0, lastF=0, lastTick=0;
@@ -1155,6 +1155,8 @@ const vkOf=sid=>acc()[sid]&&acc()[sid].vk;
 const isHere=sid=>{ const v=vkOf(sid); return !!v&&HERE.has(v); };
 const members=()=>CLEAN?Object.keys(CB).filter(s=>acc()[s]):HOST.seated();
 const people=()=>members().filter(isHere);
+// 全自動(フリーモードだけ):iPadで開いている人がいれば、先生が押さなくてもレースを始め、次々に続ける
+const AUTO=()=>!CLEAN&&!!C.full;
 const bal=sid=>CLEAN?(CB[sid]||0):((acc()[sid]&&acc()[sid].seat&&acc()[sid].seat.a)||0);
 function saveCB(){ if(HOST&&CLEAN) HOST.clean.update(CLEAN,{ah:{b:CB,t:now()}}).catch(e=>console.warn(e)); }
 async function addBal(sid,d){ if(!d) return; if(CLEAN){ CB[sid]=Math.max(0,(CB[sid]||0)+d); clearTimeout(cbT); cbT=setTimeout(saveCB,300); return; } await HOST.change(sid,d); }
@@ -1236,7 +1238,8 @@ function cfgRender(){
   el.innerHTML=num('betSec','パドック・BETの時間',15,300,'秒')+num('resSec','結果を見せる時間',10,120,'秒')+num('jmax','学生騎手の人数(最大)',1,10,'人')+num('nh','出走する頭数',4,10,'頭')
     +`<label>距離<span><select data-k="dist">${[[1200,'1200m(約55秒)'],[1600,'1600m(約70秒)'],[2000,'2000m(約85秒)']].map(([v,n])=>`<option value="${v}"${C.dist===v?' selected':''}>${n}</option>`).join('')}</select></span></label>`
     +num('b1','1着の騎手ボーナス',0,999,'枚')+num('b2','2着の騎手ボーナス',0,999,'枚')+num('b3','3着の騎手ボーナス',0,999,'枚')+num('rake','騎手の取り分(賭けられた額の)',0,30,'%')
-    +`<label>自動で次のレースへ<span><input type="checkbox" data-k="auto" ${C.auto?'checked':''}></span></label>`;
+    +`<label>自動で次のレースへ<span><input type="checkbox" data-k="auto" ${C.auto?'checked':''}></span></label>`
+    +(CLEAN?'':`<label>全自動(人がいれば自動でレースを始める)<span><input type="checkbox" data-k="full" ${C.full?'checked':''}></span></label>`+num('fwait','待機から始まるまで',5,120,'秒'));
   el.querySelectorAll('[data-k]').forEach(i=>i.onchange=()=>{ const k=i.dataset.k; C[k]=i.type==='checkbox'?(i.checked?1:0):Math.max(+i.min||0,Math.min(+i.max||1e9,Math.floor(+i.value||0))); if(i.type==='number') i.value=C[k]; saveCfg(); panelDirty=true; });
 }
 function ctlRender(){
@@ -1244,7 +1247,7 @@ function ctlRender(){
   const left=Math.max(0,Math.ceil((M.dl-now())/1000)), n=people().length, p=pool();
   const PH={wait:'待機中',paddock:`パドック・BET受付(あと${left}秒)`,gate:'まもなくスタート',race:'レース中',result:`結果(あと${left}秒)`}[M.ph]||'';
   let h=`<h2>${PH}</h2>`;
-  if(M.ph==='wait') h+=`<p class="note">${esc(M.msg||'iPadでジョッキーダービーを開いている人から、騎手をランダムに選びます。')}</p><p class="note">いま画面を開いている人:<b>${n}人</b></p>
+  if(M.ph==='wait') h+=`<p class="note">${esc(M.msg||'iPadでジョッキーダービーを開いている人から、騎手をランダムに選びます。')}</p><p class="note">いま画面を開いている人:<b>${n}人</b></p>${AUTO()?`<p class="note" style="font-weight:800;color:var(--blue)">全自動:${n?`あと${left}秒で自動で始まります(すぐ始めるときは下のボタン)`:'iPadで開いている人がいれば、自動で始まります'}</p>`:''}
     <div class="row"><button class="btn pri" id="go" ${n<1?'disabled':''}>レースを始める</button></div>${CLEAN?'<p class="note">時間になったら、右上の「'+(CI.last?'結果を出す':esc(CI.next)+'へ進む')+'」を押します(レース中は押せません)。</p>':''}`;
   else {
     h+=`<table class="tb"><tr><th>番</th><th>馬</th><th>騎手</th><th>脚質</th><th>BET</th><th>倍率</th></tr>${M.hs.map((x,i)=>{ const o=oddsOf(p,x.no); return `<tr><td><span class="no" style="background:${wk(x.no)[0]};color:${wk(x.no)[1]}">${x.no}</span></td><td>${esc(x.name)}</td><td>${x.js?esc(x.jn):'<small>CPU</small>'}${x.js&&!isHere(M.jk[i])?' <small class="warn">(離席)</small>':''}</td><td>${STY[x.style].n}</td><td>${yen(p.a[x.no])}</td><td>${o?o.toFixed(1):'—'}</td></tr>`; }).join('')}</table>
@@ -1256,7 +1259,7 @@ function ctlRender(){
   $('#nseat').textContent=members().length;
   $('#pl').innerHTML=members().slice().sort((a,b)=>bal(b)-bal(a)).map(s=>{ const r=roleOf(s), a=acc()[s]; return `<li>${esc(a.n||s)}${r!=null&&M.ph!=='wait'?`<span class="tag">${M.hs[r].no}番の騎手</span>`:''}${reserved(s)?`<span class="tag b">BET ${reserved(s)}</span>`:''}${isHere(s)?'':'<small>画面を開いていない</small>'}<b>${yen(bal(s))}枚</b></li>`; }).join('')||'<li><small>まだ誰もいません</small></li>';
   const ov=$('#ov'); if(ov){ const big=M.ph==='wait'?NAME:M.ph==='paddock'?`パドック ${left}`:M.ph==='gate'?'まもなくスタート':M.ph==='result'&&M.resOrd?`1着 ${M.hs[M.resOrd[0]].no}番 ${M.hs[M.resOrd[0]].name}`:'';
-    const sub=M.ph==='wait'?(M.msg||'iPadで開いて待っててね'):M.ph==='paddock'?'騎手は馬の個性を確認・ほかの人は単勝にBET':M.ph==='result'&&M.resOrd?(M.hs[M.resOrd[0]].js?`騎手 ${M.hs[M.resOrd[0]].jn}`:'CPU騎手'):'';
+    const sub=M.ph==='wait'?(M.msg||(AUTO()&&n?`あと${left}秒で次のレース`:'iPadで開いて待っててね')):M.ph==='paddock'?'騎手は馬の個性を確認・ほかの人は単勝にBET':M.ph==='result'&&M.resOrd?(M.hs[M.resOrd[0]].js?`騎手 ${M.hs[M.resOrd[0]].jn}`:'CPU騎手'):'';
     ov.innerHTML=big?`<div class="big">${esc(big)}</div><div class="sub">${esc(sub)}</div>`:''; ov.hidden=!big; }
 }
 
@@ -1269,7 +1272,7 @@ function makeHorses(n,jk){
 }
 
 /* ---------- レースの流れ ---------- */
-function toWait(msg){ M.ph='wait'; M.msg=msg||''; M.jk={}; M.bets={}; M.R=null; M.resOrd=null; setPhase(); }
+function toWait(msg){ M.ph='wait'; M.dl=now()+C.fwait*1000; M.msg=msg||''; M.jk={}; M.bets={}; M.R=null; M.resOrd=null; setPhase(); }
 function setPhase(){ stDirty=panelDirty=true; }
 function startPaddock(){
   if(!HOST||M.busy||!['wait','result'].includes(M.ph)) return;
@@ -1325,7 +1328,8 @@ function tick(){
   SND.scene(M.ph==='gate'?'gate':M.ph==='race'?(S.cam?'final':'race'):M.ph==='result'?'result':M.ph==='stop'?null:'paddock');
   if(M.ph==='paddock'&&t>=M.dl) closeBet();
   else if(M.ph==='gate'&&t>=M.gateAt) openGate();
-  else if(M.ph==='result'&&!M.busy&&t>=M.dl){ if(C.auto&&people().length) startPaddock(); else toWait(''); }
+  else if(M.ph==='result'&&!M.busy&&t>=M.dl){ if((C.auto||AUTO())&&people().length) startPaddock(); else toWait(''); }
+  else if(M.ph==='wait'&&!M.busy&&AUTO()){ if(!people().length){ if(M.dl<t+C.fwait*1000-900) M.dl=t+C.fwait*1000; } else if(t>=M.dl) startPaddock(); }
   if(M.R&&(M.ph==='race'||M.ph==='result')){
     const R=M.R, n=Math.max(1,Math.round(dt/0.05));
     for(let k=0;k<n;k++){
@@ -1354,7 +1358,7 @@ function snap(){
 }
 function stDoc(){
   const p=pool(), t=now();
-  const d={ph:M.ph,r:M.rid,left:Math.max(0,(M.dl-t)/1000),D:M.D,ck:M.ck,rh:M.rh?1:0,hs:M.hs,pool:p.a,tot:p.tot,rake:C.rake,bon:[C.b1,C.b2,C.b3],msg:M.msg||'',busy:M.busy?1:0,t};
+  const d={ph:M.ph,r:M.rid,left:Math.max(0,(M.dl-t)/1000),D:M.D,ck:M.ck,rh:M.rh?1:0,hs:M.hs,pool:p.a,tot:p.tot,rake:C.rake,bon:[C.b1,C.b2,C.b3],msg:M.msg||'',busy:M.busy?1:0,auto:AUTO()?1:0,t};
   if(M.ph==='gate') d.gateAt=M.gateAt;
   if(M.ph==='result'&&M.resOrd) d.res={ord:M.resOrd,gap:M.resGap,odds:M.resOdds,refund:M.refund?1:0};
   return d;
@@ -1581,7 +1585,7 @@ function updMode(mode,force){
   if(med) med.textContent=yen(myBal());
   const cd=$('#cd'); if(cd) cd.textContent=left+'秒'; const cd2=$('#cd2'); if(cd2) cd2.textContent=left;
   const ri=$('#rInfo'); if(ri&&st.ck) ri.textContent=`第${st.r}レース ${COURSES[st.ck].full} 芝${st.D}m ${st.rh?'右':'左'}回り`;
-  if(mode==='wait'){ const w=$('#wMsg'); if(w) w.textContent=st.msg||(st.ph==='wait'||!st.ph?'先生がレースを始めるまで待ってね':''); return; }
+  if(mode==='wait'){ const w=$('#wMsg'); if(w) w.textContent=st.msg||(st.ph==='wait'||!st.ph?(st.auto?'まもなく次のレースが始まります':'先生がレースを始めるまで待ってね'):''); return; }
   const poolA=st.pool||{}, tot=st.tot||0, odds=no=>poolA[no]?Math.max(1,(1-st.rake/100)*tot/poolA[no]):0;
   if(mode==='padB'){
     const bets=me.bets||{}, k=JSON.stringify([poolA,bets,P.sel,availP()]);
