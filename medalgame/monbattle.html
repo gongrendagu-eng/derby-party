@@ -840,6 +840,11 @@ function handle(sid,a,d){
     const m=s.mons[d.m]; if(!m||!m.evoPick) return; const c=(evoChoices(m)||[]).find(x=>x.k===d.k); if(!c) return;
     const log=[]; doEvolve(m,c,log); s.log=log; playBgmOnce('evolve'); save(); sync(); return log.join('\n');
   }
+  // モンスターのならびかえ（育成中・冒険中はできない）。行動もメダルも使わない
+  if(a==='reorder' && S.phase==='train'){
+    if(s.adv) return 'ぼうけん中は ならびかえ できません'; const i=+d.m, j=i+(+d.dir>0?1:-1);
+    if(!s.mons[i]||!s.mons[j]) return; const t=s.mons[i]; s.mons[i]=s.mons[j]; s.mons[j]=t; save(); sync(); return '';
+  }
   if(a==='rename'){ const m=s.mons[d.m]; if(!m) return; const nm=String(d.name||'').replace(/[<>&"]/g,'').trim().slice(0,8); m.nick=nm; m.needName=false; save(); sync(); return nm?('「'+nm+'」と なづけた！'):''; }
   if(a==='act' && S.phase==='train'){
     const r=doAction(s,d);
@@ -1342,7 +1347,7 @@ function resLine(m){
   if(!up.length&&!dn.length) return '';
   return '<div style="font-size:12px">'+(up.length?'<span style="color:#7fe0a0">つよい：'+up.map(k=>RES_JP[k]+(r[k]>=2?'◎':'')).join('・')+'</span>　':'')+(dn.length?'<span style="color:#ff8a8a">よわい：'+dn.map(k=>RES_JP[k]).join('・')+'</span>':'')+'</div>';
 }
-function monCard(m,i,sel){
+function monCard(m,i,sel,n){
   const fat=m.fat, nx=m.st<2?EVO[m.st]:null;
   return '<div class="w" data-pm="'+i+'" style="padding:10px;cursor:pointer;'+(sel?'border-color:#ffe066;box-shadow:0 0 0 2px #000,0 0 0 5px #ffe066':'')+'">'
    +'<div class="row" style="gap:10px;align-items:flex-start"><img src="'+imgOf(m.sp,m.st)+'" style="width:110px;height:96px;object-fit:contain"><div style="flex:1;min-width:150px"><div style="font-size:20px">'+esc(monName(m))+(m.nick?'<span class="muted" style="font-size:13px">（'+esc(speciesName(m))+'）</span>':'')+(m.gen?'<span class="tag">配合'+m.gen+'代目</span>':'')+'</div>'
@@ -1351,9 +1356,10 @@ function monCard(m,i,sel){
    +(m.st<2?'<div style="font-size:11px;color:#bbb">いまの すがたの 上限：HP'+STAGE_CAP[m.st].hp+'・MP'+STAGE_CAP[m.st].mp+'・ほか'+STAGE_CAP[m.st].atk+'（しんかすると 上がる）</div>':'')
    +'<div style="font-size:12px;margin-top:3px">つかれ '+fat+'　'+(m.inj?'<span class="r">けが（休むあと'+m.inj+'回）</span>':'')+'</div>'
    +'<div style="font-size:12px" class="muted">技：'+m.skills.map(k=>SKILLS[k].n+(SKILLS[k].lv?['','Ⅰ','Ⅱ','Ⅲ'][SKILLS[k].lv]:'')).join('・')+'</div>'
-   +'<div style="font-size:12px;color:#c9b6ff">おぼえられる：'+famOf(m).map(f=>FAM[f].n).join('・')+'</div>'+resLine(m)+'<div class="muted" style="font-size:11px;margin-top:3px">ダブルタップで くわしく（技の せつめい）</div></div></div></div>';
+   +'<div style="font-size:12px;color:#c9b6ff">おぼえられる：'+famOf(m).map(f=>FAM[f].n).join('・')+'</div>'+resLine(m)+'<div class="muted" style="font-size:11px;margin-top:3px">ダブルタップで くわしく（技の せつめい）</div></div></div>'
+   +(n>1?'<div class="row" style="gap:6px;margin-top:6px;justify-content:flex-end;align-items:center"><span class="muted" style="font-size:12px">ならびかえ</span><button class="sm" data-mord="'+i+'" data-dir="-1"'+(i>0?'':' disabled')+'>◀ まえへ</button><button class="sm" data-mord="'+i+'" data-dir="1"'+(i<n-1?'':' disabled')+'>うしろへ ▶</button></div>':'')+'</div>';
 }
-function padMonList(s,selectable){ return '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:10px;margin-top:10px">'+s.mons.map((m,i)=>monCard(m,i,selectable&&padUI.m===i)).join('')+'</div>'; }
+function padMonList(s,selectable){ return '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:10px;margin-top:10px">'+s.mons.map((m,i)=>monCard(m,i,selectable&&padUI.m===i,selectable?s.mons.length:0)).join('')+'</div>'; }
 function namePanel(s){
   const i=s.mons.findIndex(m=>m.needName); if(i<0) return '';
   const m=s.mons[i];
@@ -1483,6 +1489,7 @@ function padTrain0(s){
 // ===== 冒険バトルの画面（生徒のiPad。12-08） =====
 // 先生のPCが1ターンを計算 → iPadが出来事を順に見せる（padUI.ap）→ 終わったら なかま1体ずつ コマンドを選ぶ（padUI.ac）→ まとめて送る
 let advTimer=null;
+let ASPD=1;   // 冒険の戦いの はやさ（×1・×2・×3。生徒のiPadごと・次の冒険にも残る）
 function advUnits(A){ return A.B.sides.flat(); }
 function advPlay(A){
   clearTimeout(advTimer);
@@ -1499,8 +1506,8 @@ function advPlay(A){
     if(e.actor&&e.mpa!=null) ap.mp[e.actor]=e.mpa;
     if(e.dead) ap.dead[e.dead]=true;
     render();
-    const dt=A.fast?420:1000;
-    advTimer=setTimeout(step,e.dead?dt*0.7:dt+Math.max(0,(e.hits||[]).length-1)*160);
+    const dt=(A.fast?420:1000)/ASPD;
+    advTimer=setTimeout(step,e.dead?dt*0.7:dt+Math.max(0,(e.hits||[]).length-1)*160/ASPD);
   };
   advTimer=setTimeout(step,30);
 }
@@ -1565,7 +1572,7 @@ function advPanel(s){
   const ac=!playing&&!A.done&&!waiting?padUI.ac:null, cu=ac?advCur():null;
   const bg=['','bg_field','bg_forest','bg_dungeon'][A.lv], nf=B.sides[1].length;
   const size=A.boss?230:nf>=5?100:nf>=4?118:nf===3?140:160;
-  let h='<div class="w" style="padding:8px 12px;margin-bottom:8px;font-size:18px;display:flex;justify-content:space-between;align-items:center"><span>ぼうけん（'+ADV_PLACE[A.lv]+'）'+(A.boss?'　<span class="r">ヌシ</span>':'')+'</span><span class="muted" style="font-size:14px">ターン '+B.turn+'</span></div>';
+  let h='<div class="w" style="padding:8px 12px;margin-bottom:8px;font-size:18px;display:flex;justify-content:space-between;align-items:center"><span>ぼうけん（'+ADV_PLACE[A.lv]+'）'+(A.boss?'　<span class="r">ヌシ</span>':'')+'</span><span class="row" style="gap:4px;align-items:center"><span class="muted" style="font-size:14px">はやさ</span>'+[1,2,3].map(v=>'<button class="sm'+(ASPD===v?' on':'')+'" data-aspd="'+v+'">×'+v+'</button>').join('')+'<span class="muted" style="font-size:14px;margin-left:8px">ターン '+B.turn+'</span></span></div>';
   h+='<div class="field padfield" style="background-image:url(mb-assets/bg_px/'+bg+'.webp);min-height:300px;justify-content:center"><div class="line" style="flex-wrap:wrap;gap:12px">'+B.sides[1].map(u=>advMon(u,ap,size,ac&&ac.need==='foe')).join('')+'</div></div>';
   h+='<div style="display:grid;grid-template-columns:repeat('+B.sides[0].length+',minmax(0,1fr));gap:8px;margin-top:8px">'+B.sides[0].map(u=>advStat(u,ap,cu&&cu.uid===u.uid,ac&&ac.need==='ally')).join('')+'</div>';
   if(playing||waiting) return h+'<div class="w msg" style="margin-top:8px;cursor:pointer" data-askip="1">'+msgHtml(ap.msg||'…')+(playing&&ap.i>1?'\n<span class="muted" style="font-size:13px">タップで とばす</span>':'')+'</div>';
@@ -1723,7 +1730,7 @@ function render(){
   window.scrollTo(0,sy);
 }
 document.addEventListener('click',e=>{
-  const t=e.target.closest('[data-pickg],[data-evo],[data-help],[data-bsp],[data-dobreed],[data-prac],[data-doname],[data-noname],[data-view],[data-h],[data-cfg],[data-absent],[data-move],[data-login],[data-logout],[data-sound],[data-pm],[data-act],[data-stat],[data-menu],[data-egg],[data-pmon],[data-tac],[data-pos],[data-ready],[data-bside],[data-bamt],[data-dobet],[data-cmd],[data-sk],[data-tgt],[data-bpick],[data-acmd],[data-ask],[data-atgt],[data-aback],[data-arun],[data-aauto],[data-askip],[data-aclose],[data-mdclose],[data-dsec]');
+  const t=e.target.closest('[data-pickg],[data-evo],[data-help],[data-bsp],[data-dobreed],[data-prac],[data-doname],[data-noname],[data-view],[data-h],[data-cfg],[data-absent],[data-move],[data-login],[data-logout],[data-sound],[data-pm],[data-act],[data-stat],[data-menu],[data-egg],[data-pmon],[data-tac],[data-pos],[data-ready],[data-bside],[data-bamt],[data-dobet],[data-cmd],[data-sk],[data-tgt],[data-bpick],[data-acmd],[data-ask],[data-atgt],[data-aback],[data-arun],[data-aauto],[data-askip],[data-aclose],[data-mdclose],[data-dsec],[data-mord],[data-aspd]');
   if(!t) return; const d=t.dataset;
   if(d.view){ VIEW=d.view; if(VIEW==='pad'&&!ME){ ME=S.students[0].id; handle(ME,'claim'); } padMsg=''; render(); return; }
   if(d.sound){ soundOn=!soundOn; ac()&&AC.resume&&AC.resume(); if(soundOn){ playBgm(bgmForPhase()); try{ SND.coin(); }catch(e){} } else stopBgm(); render(); return; }
@@ -1752,6 +1759,8 @@ document.addEventListener('click',e=>{
   if(d.evo!=null){ send('evopick',{m:+d.evo,k:d.k}); return; }
   if(d.doname!=null){ const v=(document.querySelector('[data-name="'+d.doname+'"]')||{}).value||''; padUI.nameDraft=''; send('rename',{m:+d.doname,name:v}); return; }
   if(d.noname!=null){ padUI.nameDraft=''; send('rename',{m:+d.noname,name:''}); return; }
+  if(d.aspd){ ASPD=+d.aspd; render(); return; }
+  if(d.mord!=null){ const i=+d.mord, j=i+(+d.dir>0?1:-1); padUI.m=j; padUI.detail=null; padUI.lastTap=null; padMsg=''; send('reorder',{m:i,dir:+d.dir}); render(); return; }
   if(d.dsec){ const o=padUI.dOpen||(padUI.dOpen={}); o[d.dsec]=!o[d.dsec]; render(); return; }
   if(d.mdclose){ if(e.target.closest('.box')&&!e.target.closest('button[data-mdclose]')) return; padUI.detail=null; render(); return; }
   if(d.pm!=null && S.phase==='train'){ const i=+d.pm, now=Date.now(), lt=padUI.lastTap;
