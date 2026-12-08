@@ -66,11 +66,19 @@ img.px,canvas{image-rendering:pixelated;image-rendering:crisp-edges}
 @keyframes shake{0%,100%{transform:rotate(0)}25%{transform:rotate(-12deg)}75%{transform:rotate(12deg)}}
 @keyframes pop{0%{transform:scale(.2);opacity:0}80%{transform:scale(1.1)}100%{transform:scale(1);opacity:1}}
 .dmgY{color:#ffd24a}.dmgR{color:#ff6a5a}.ko{color:#f4c542}.kod{color:#ff6a5a}.heal{color:#7cf08a}.lvup{color:#7fd8ff}
+#encFx{position:absolute;inset:0;z-index:45;display:none}#encFx.on{display:block}#encFx canvas{position:absolute;inset:0;width:100%;height:100%}
+#encFl{position:absolute;inset:0;opacity:0}
+@keyframes encShake{0%,100%{transform:translate(0,0)}20%{transform:translate(-10px,4px)}40%{transform:translate(9px,-5px)}60%{transform:translate(-7px,-3px)}80%{transform:translate(6px,5px)}}
+.encShake{animation:encShake .12s linear 4}
+@keyframes foeIn{0%{transform:translateX(-120px);opacity:0;filter:brightness(4)}60%{opacity:1;filter:brightness(2)}100%{transform:none;filter:none}}
+@keyframes bossIn{0%{transform:scale(2.2);opacity:0;filter:brightness(0)}50%{opacity:1;filter:brightness(.3)}80%{transform:scale(.96);filter:brightness(1.6)}100%{transform:none;filter:none}}
+#bFoes.foeIn{animation:foeIn .5s ease-out}#bFoes.bossIn{animation:bossIn .9s ease-out}
 .stup{display:inline-grid;vertical-align:top;grid-template-columns:repeat(3,auto);gap:0 16px;justify-content:start;font-size:15px;line-height:1.4;margin:2px 0 4px 12px;padding:4px 10px;border-left:3px solid #7fd8ff;background:rgba(127,216,255,.08)}.stup>.sub:first-child{grid-column:1/-1;font-size:13px}
 </style>
 </head>
 <body>
 <div id="stage">
+<div id="encFx"><canvas width="1080" height="810"></canvas><div id="encFl"></div></div>
 
 <!-- タイトル -->
 <div class="scr" id="sTitle" style="align-items:center;justify-content:center;background:#0f1226">
@@ -827,11 +835,38 @@ function startWild(){
   nameFoes(foes);beginBattle('wild',partyUnits(),foes,foes.map(u=>TK(1,u.idx)).join('と ')+'が あらわれた！');
 }
 function startBoss(){const A=AREAS[D.area];const u=mkUnit({sp:A.boss[0],lv:A.boss[1]},1,0);beginBattle('boss',partyUnits(),[u],'ボスの '+TK(1,0)+'が 立ちはだかった！');}
+// ---- エンカウントの演出：光る → 画面が うずまき（ボスは上下・対戦はななめ）に とじる → 戦いの画面 ----
+let encBusy=false;
+function encounterFx(kind,mid,done){
+  const box=$('encFx'),cv=box.querySelector('canvas'),g=cv.getContext('2d'),fl=$('encFl');
+  encBusy=true;box.classList.add('on');g.clearRect(0,0,1080,810);
+  const boss=kind==='boss',pvp=kind==='pvp';
+  const col=boss?'#ff2a2a':pvp?'#9fd0ff':'#ffffff',flashes=boss?3:2;
+  if(boss){const sc=document.querySelector('.scr.on');if(sc){sc.classList.remove('encShake');void sc.offsetWidth;sc.classList.add('encShake');}}
+  let n=0;fl.style.background=col;
+  const flash=()=>{fl.style.transition='none';fl.style.opacity='.85';setTimeout(()=>{fl.style.transition='opacity .12s';fl.style.opacity='0';},70);
+    if(++n<flashes)setTimeout(flash,190);else setTimeout(wipe,230);};
+  // とじる順番（タイル）
+  const T=54,C=Math.ceil(1080/T),Rw=Math.ceil(810/T);let order=[];
+  if(boss){for(let k=0;k<Math.ceil(Rw/2);k++)for(let x=0;x<C;x++)order.push([x,k],[C-1-x,Rw-1-k]);}
+  else if(pvp){for(let d=0;d<C+Rw;d++)for(let y=0;y<Rw;y++){const x=d-y;if(x>=0&&x<C)order.push([x,y]);}}
+  else{let t=0,b=Rw-1,l=0,r=C-1;while(t<=b&&l<=r){for(let x=l;x<=r;x++)order.push([x,t]);t++;for(let y=t;y<=b;y++)order.push([r,y]);r--;if(t<=b){for(let x=r;x>=l;x--)order.push([x,b]);b--;}if(l<=r){for(let y=b;y>=t;y--)order.push([l,y]);l++;}}}
+  const wipe=()=>{const dur=boss?650:520,t0=performance.now();let k=0;
+    const fr=now=>{const p=Math.min(1,(now-t0)/dur),to=Math.floor(order.length*p);g.fillStyle='#000';
+      for(;k<to;k++){const [x,y]=order[k];g.fillRect(x*T,y*T,T,T);if(boss||pvp){g.fillStyle=boss?'#5a0000':'#0a2a50';g.fillRect(x*T,y*T,T,3);g.fillStyle='#000';}}
+      if(p<1){requestAnimationFrame(fr);return;}
+      g.fillStyle='#000';g.fillRect(0,0,1080,810);mid&&mid();
+      setTimeout(()=>{box.style.transition='opacity .35s';box.style.opacity='0';
+        const f=$('bFoes');f.classList.remove('foeIn','bossIn');void f.offsetWidth;f.classList.add(boss?'bossIn':'foeIn');
+        setTimeout(()=>{box.classList.remove('on');box.style.transition='';box.style.opacity='';encBusy=false;f.classList.remove('foeIn','bossIn');done&&done();},boss?900:520);},boss?260:140);};
+    requestAnimationFrame(fr);};
+  flash();
+}
 function beginBattle(kind,mine,foes,first,opt){
   BT=Object.assign({kind,sides:[mine,foes],my:0,cmds:[],ci:0,busy:false},opt||{});
-  BT.bg=D?AREAS[D.area].pal:AREAS.grass.pal;BT.bgKey=BT.arena?'arena':D?D.area:'grass';BT.turnNo=0;BT.pcBy={};show('sBat');$('bMsg').innerHTML='';$('bMsg').dataset.l='[]';renderBattle();
-  sendPos();
-  logLine(first);setTimeout(()=>{if(BT)startInput();},700);
+  BT.bg=D?AREAS[D.area].pal:AREAS.grass.pal;BT.bgKey=BT.arena?'arena':D?D.area:'grass';BT.turnNo=0;BT.pcBy={};$('bMsg').innerHTML='';$('bMsg').dataset.l='[]';
+  sendPos();const bt=BT;
+  encounterFx(kind,()=>{if(BT!==bt)return;$('bCmd').innerHTML='';show('sBat');renderBattle();},()=>{if(BT!==bt)return;logLine(first);setTimeout(()=>{if(BT===bt)startInput();},600);});
 }
 function uName(s,i){const u=BT.sides[s][i];if(!u)return '?';return (BT.kind==='pvp'&&s!==BT.my?'あいての ':'')+u.name;}
 function fmt(t){return t.replace(/\u0003(\d)(\d)\|(\d+)\u0004/g,(m,s,i,v)=>(+s===BT.my?uName(+s,+i)+'は <span class="dmgR">'+v+'のダメージを うけた！</span>':uName(+s,+i)+'に <span class="dmgY">'+v+'のダメージを あたえた！</span>'))
@@ -1072,8 +1107,8 @@ function beginBattleGuest(host,guest,m){
   BT=null;closeModal();
   // 自分（guest）は side1。表示は自分を下側に
   BT={kind:'pvp',sides:[host,guest],my:1,cmds:[],ci:0,role:'guest',peer:m.from,bid:m.bid,turnNo:0,pcBy:{},arena:m.arena?1:0};
-  BT.bg=D?AREAS[D.area].pal:AREAS.grass.pal;BT.bgKey=BT.arena?'arena':D?D.area:'grass';show('sBat');$('bMsg').innerHTML='';$('bMsg').dataset.l='[]';renderBattle();sendPos();
-  logLine(BT.arena?'闘技場の 戦いが はじまった！':'冒険者と ぶつかった！ 対戦だ！');setTimeout(()=>{if(BT)startInput();},700);
+  BT.bg=D?AREAS[D.area].pal:AREAS.grass.pal;BT.bgKey=BT.arena?'arena':D?D.area:'grass';$('bMsg').innerHTML='';$('bMsg').dataset.l='[]';sendPos();const bt=BT;
+  encounterFx('pvp',()=>{if(BT!==bt)return;$('bCmd').innerHTML='';show('sBat');renderBattle();},()=>{if(BT!==bt)return;logLine(BT.arena?'闘技場の 戦いが はじまった！':'冒険者と ぶつかった！ 対戦だ！');setTimeout(()=>{if(BT===bt)startInput();},600);});
 }
 let pvT=null;
 function startPvpTimer(){stopPvpTimer();BT.deadline=Date.now()+30000;pvT=setInterval(()=>{if(!BT||BT.kind!=='pvp'){stopPvpTimer();return;}
