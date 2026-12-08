@@ -538,6 +538,7 @@ function renderClean(b){
       <span class="st ${c.st==='done'?'done':c.st==='ready'?'ready':''}">${CL_ST[c.st]||c.st}</span><span class="sp"></span>
       ${c.st==='ready'||c.st==='playing'?`<a class="btn pri" href="${esc(cleanGameUrl(c))}" target="_blank" rel="noopener">${esc(clStage(c).n)}を開く</a>`:''}
       ${c.st==='ready'||c.st==='playing'?`<a class="btn" href="${esc(viewUrl({clean:c.id}))}" target="_blank" rel="noopener" title="別の教室のプロジェクター用。このURLを別のPCで開く">観戦画面</a>`:''}
+      ${c.st==='ready'||c.st==='playing'?`<button class="btn" data-cg="${esc(c.id)}" style="border-color:#1f6f3a;color:#1f6f3a">メダルを配る</button>${MG.giftPending&&MG.giftPending(c).length?`<small class="st-err">配る待ち ${MG.giftPending(c).length}件(ゲームのタブが開くと配られます)</small>`:''}`:''}
       ${c.res?`<button class="btn gold" data-cv="${esc(c.id)}">結果と貯金</button>`:''}
       ${c.st!=='banking'?`<button class="btn sm danger" data-cx="${esc(c.id)}">中止</button>`:''}</div>`; }).join('');
   b.innerHTML=`${ses}<div class="cl-wrap">
@@ -580,6 +581,7 @@ function renderClean(b){
   bindN('#clN','n'); bindN('#clMul','mul'); bindN('#clGames','games'); bindN('#clClean','clean');
   const pa=$('#clPaste'); if(pa) pa.onchange=e=>{ C.paste=e.target.value; rer(); };
   b.querySelectorAll('[data-cv]').forEach(x=>x.onclick=()=>{ C.view=x.dataset.cv; rer(); });
+  b.querySelectorAll('[data-cg]').forEach(x=>x.onclick=()=>giftModal(x.dataset.cg));
   b.querySelectorAll('[data-cx]').forEach(x=>x.onclick=()=>{ const c=HOST.clean.all()[x.dataset.cx];
     confirmModal('この掃除決めを中止しますか?',`参加者 ${Object.keys(c.m||{}).length}人 の「掃除決め中」を外します。${c.st==='done'?'<b>残りのメダルは貯金に入りません。</b>':'配ったメダルはなくなります。'}`,'中止する',async()=>{ await HOST.clean.cancel(c.id); toast('中止しました'); }); });
   $('#clGo').onclick=()=>{
@@ -595,6 +597,31 @@ function renderClean(b){
       await HOST.clean.update(c.id,{seq,si:0}); c.seq=seq; c.si=0;
       window.open(cleanGameUrl(c),'_blank'); toast(`${CLG[seq[0]].n}を開きました`); });
   };
+}
+// 掃除決めの途中で、参加者にメダルを追加で配る(いまメダルを持っているゲームのタブが受け取る)
+function giftModal(cid){
+  const c=HOST.clean.all()[cid]; if(!c) return;
+  let mode='fill', n=50; try{ const v=JSON.parse(localStorage.getItem('mg.gift')||'{}'); if(v.mode==='add'||v.mode==='fill') mode=v.mode; if(+v.n>0) n=+v.n; }catch(e){}
+  const gf=c.gf||{}, hist=Object.keys(gf).sort((a,b)=>(gf[b].t||0)-(gf[a].t||0)).slice(0,6);
+  const tm=t=>{ const d=new Date(t); return `${d.getHours()}:${String(d.getMinutes()).padStart(2,'0')}`; };
+  const m=modal(`<h2>メダルを配る(${esc(c.cls||'')}・${Object.keys(c.m||{}).length}人)</h2>
+    <p class="note">いま遊んでいるゲーム(${esc(clStage(c).n)})の枚数に、そのまま足します。配ったメダルも、この日だけのメダルです(貯金からは出しません)。</p>
+    <div class="fld">配り方<div class="seg"><button data-gm="fill" aria-pressed="${mode==='fill'}">少ない人だけ、決めた枚数まで</button><button data-gm="add" aria-pressed="${mode==='add'}">全員に同じ枚数を足す</button></div></div>
+    <label class="fld" id="gLbl">枚数<input id="gN" type="number" min="1" step="10" value="${esc(n)}"></label>
+    <p class="note" id="gHint"></p>
+    ${hist.length?`<p class="note">これまで:${hist.map(k=>`${tm(gf[k].t)} ${esc(MG.giftLabel(gf[k]))}${gf[k].c?'':` <b class="st-err">(配る待ち)</b> <button class="btn sm" data-gd="${esc(k)}">取り消す</button>`}`).join('<br>')}</p>`:''}
+    <div class="mbtns"><button class="btn" data-x>やめる</button><button class="btn pri" id="gOk">配る</button></div>`);
+  const hint=()=>{ const v=Math.floor(+m.querySelector('#gN').value||0);
+    m.querySelectorAll('[data-gm]').forEach(x=>x.setAttribute('aria-pressed',x.dataset.gm===mode));
+    m.querySelector('#gHint').textContent=mode==='fill'?`いま ${yen(v)}枚 より少ない人だけ、${yen(v)}枚 になるように足します(メダルがなくなった人の救済向き)。`:`参加者全員に ${yen(v)}枚 ずつ足します。`; };
+  m.querySelectorAll('[data-gm]').forEach(x=>x.onclick=()=>{ mode=x.dataset.gm; hint(); });
+  m.querySelector('#gN').oninput=hint; hint();
+  m.querySelectorAll('[data-gd]').forEach(x=>x.onclick=async()=>{ const ok=await HOST.clean.dropGift(cid,x.dataset.gd); m.remove(); toast(ok?'取り消しました':'もう配られていました'); });
+  m.querySelector('#gOk').onclick=async()=>{ const v=Math.floor(+m.querySelector('#gN').value||0);
+    if(!(v>=1)) return toast('枚数を入れてください'); if(v>100000) return toast('枚数が多すぎます');
+    const cur=HOST.clean.all()[cid]; if(!cur||!['ready','playing'].includes(cur.st)) { m.remove(); return toast('この掃除決めはもう終わっています'); }
+    try{ localStorage.setItem('mg.gift',JSON.stringify({mode,n:v})); }catch(e){}
+    try{ await HOST.clean.gift(cid,{n:v,mode}); m.remove(); toast(`${mode==='fill'?`${yen(v)}枚未満の人を${yen(v)}枚に`:`全員に+${yen(v)}枚`}しました(${clStage(cur).n}のタブに反映されます)`); }catch(e){ toast(e.message); } };
 }
 function typHtml(chosen,m,noRec,acc){
   const C=A.cl, days=typDays();

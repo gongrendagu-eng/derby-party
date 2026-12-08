@@ -316,7 +316,14 @@ async function startHost(opt){
         const c=await be.get(S+'/clean/'+id); if(!c) return;
         for(const sid of Object.keys(c.m||{})){ if(H.acc[sid]&&H.acc[sid].cl===id) await accTx(sid,a=>{ if(a.cl===id) delete a.cl; return a; }).catch(()=>{}); }
         await be.update(S+'/clean/'+id,{st:'cancel',endAt:now()}); },
-      async remove(id){ await be.remove(S+'/clean/'+id); }
+      async remove(id){ await be.remove(S+'/clean/'+id); },
+      // 途中で追加のメダルを配る(管理画面)。clean/<id>/gf/<k>={n,mode:'add'(全員に+n)|'fill'(n枚未満の人をn枚に),t}
+      // いまメダルを持っているゲームのタブが takeGift で受け取って、自分の枚数に足す(タブがなければ、次に開いたゲームが受け取る)
+      async gift(id,spec){ const n=Math.max(1,Math.min(100000,toInt(spec&&spec.n))), mode=spec&&spec.mode==='fill'?'fill':'add', k=now().toString(36)+rid(3);
+        await be.set(S+'/clean/'+id+'/gf/'+k,{n,mode,t:now()}); return k; },
+      async takeGift(id,k,g){ const r=await be.tx(S+'/clean/'+id+'/gf/'+k,x=>{ if(x===null) return null; if(x.c) return; x.c=g; x.ct=now(); return x; }).catch(()=>null);
+        return r&&r.committed&&r.val&&r.val.c===g?r.val:null; },
+      async dropGift(id,k){ const r=await be.tx(S+'/clean/'+id+'/gf/'+k,x=>{ if(x===null) return null; if(x.c) return; return null; }).catch(()=>null); return !!(r&&r.committed); }
     },
     /* ---- 管理画面用 ---- */
     admin:{
@@ -441,6 +448,30 @@ async function cleanGo(H,c,gid,m,opt){
     <p class="note">${ids.length}人 のメダルを引き継ぎました。${esc(ci.next)}のタブで始めてください。このタブは閉じてかまいません。</p>
     <p><a class="btn pri" href="${esc(url)}" target="_blank" rel="noopener">${esc(ci.next)}を開く(開いていないとき)</a></p></div></div>`};
 }
+/* ---- 途中で配るメダル(掃除決め) ----
+   ゲームのタブから呼ぶ:HOST.onClean の中で MG.cleanGifts(HOST,CLEAN,GID,{bal,add,ok,done})
+   bal(sid):いまの枚数 / add(sid,d):d枚足す / ok():いま配ってよいか(止めている・結果発表中は false) / done(g,人数,合計):保存と表示 */
+const giftDelta=(g,cur)=>{ const n=Math.max(0,Math.floor(+(g&&g.n)||0)); return g&&g.mode==='fill'?Math.max(0,n-Math.max(0,Math.floor(+cur||0))):n; };
+const giftPending=c=>{ const gf=(c&&c.gf)||{}; return Object.keys(gf).filter(k=>gf[k]&&!gf[k].c).sort((a,b)=>(gf[a].t||0)-(gf[b].t||0)); };
+const giftLabel=g=>g&&g.mode==='fill'?`${yen(g.n)}枚未満の人を${yen(g.n)}枚に`:`全員に+${yen(g&&g.n)}枚`;
+const giftBusy={};
+async function cleanGifts(H,cid,gid,o){
+  if(!H||!cid) return;
+  if(giftBusy[cid]){ giftBusy[cid]=2; return; }
+  giftBusy[cid]=1;
+  try{
+    const c=H.clean.all()[cid];
+    if(!c||!['ready','playing'].includes(c.st)||(o.ok&&!o.ok())) return;
+    for(const k of giftPending(c)){
+      if(o.ok&&!o.ok()) break;
+      const g=await H.clean.takeGift(cid,k,gid); if(!g) continue;
+      let n=0, tot=0;
+      Object.keys(c.m||{}).forEach(sid=>{ const d=giftDelta(g,o.bal(sid)); if(d>0){ o.add(sid,d); n++; tot+=d; } });
+      try{ if(o.done) await o.done(g,n,tot); }catch(e){ console.warn(e); }
+    }
+  }finally{ const again=giftBusy[cid]===2; giftBusy[cid]=0; if(again) setTimeout(()=>cleanGifts(H,cid,gid,o),50); }
+}
+
 function cleanResultHtml(acc,m,cl,gname){
   const nm=s=>esc(acc[s]?acc[s].n:s), all=Object.keys(m).sort((a,b)=>m[a]-m[b]);
   return `<div class="wrap"><div class="box"><h2>掃除決めの結果(${esc(gname)})</h2>
@@ -451,5 +482,5 @@ function cleanResultHtml(acc,m,cl,gname){
 }
 
 window.MG={VER,get LOCAL(){return LOCAL},setLocal(v){ if(!!v!==LOCAL){ LOCAL=!!v; bePromise=null; } },connect,cleanList,keys,startHost,startPad,startViewer,normSid,yen,esc,rid,indexUrl,qs,
-  CLEAN_GAMES,cleanSeq,cleanStage,cleanUrl,cleanLabel,cleanInfo,cleanNext,cleanFinish,cleanGo,cleanResultHtml};
+  CLEAN_GAMES,cleanSeq,cleanStage,cleanUrl,cleanLabel,cleanInfo,cleanNext,cleanFinish,cleanGo,cleanResultHtml,cleanGifts,giftDelta,giftPending,giftLabel};
 })();

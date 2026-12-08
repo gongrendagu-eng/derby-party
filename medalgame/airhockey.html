@@ -269,6 +269,9 @@ async function addBal(sid,d){
   await HOST.change(sid,d);
 }
 function saveCB(){ if(HOST&&CLEAN) HOST.clean.update(CLEAN,{ah:{b:CB,t:now()}}).catch(e=>console.warn(e)); }
+// 先生が管理画面から途中で配ったメダルを受け取る(mg-core の MG.cleanGifts)
+function giftIn(){ if(!HOST||!CLEAN||!MG.cleanGifts) return; MG.cleanGifts(HOST,CLEAN,GID,{bal:sid=>CB[sid]||0,add:(sid,d)=>{ if(CB[sid]!=null) CB[sid]+=d; },ok:()=>!!HOST&&M.ph!=='stop',
+  done:(g,n)=>{ clearTimeout(cbT); saveCB(); Object.keys(CB).forEach(writeMe); stDirty=panelDirty=true; toast(`先生がメダルを配りました(${MG.giftLabel(g)}・${n}人)`); }}); }
 
 if(MG.qs.get('mg')&&MG.qs.get('view')) viewMain(); else if(MG.qs.get('mg')) padMain(); else hostMain();
 
@@ -301,6 +304,7 @@ async function hostMain(){
   if(CLEAN){ HOST.clean.update(CLEAN,{st:'playing',ah:{b:CB,t:now()}}).catch(()=>{});
     let seen=false;   // 読み込み前の空のデータで止まらないように、一度見えてから判断する
     HOST.onClean(v=>{ const c=v&&v[CLEAN]; if(c&&c.st!=='cancel') seen=true; if(seen&&HOST&&M.ph!=='stop'&&(!c||c.st==='cancel')){ M.ph='stop'; HOST.stop().catch(()=>{}); HOST=null; fail('掃除決めが中止されました','このタブは閉じてかまいません。'); } }); }
+    HOST.onClean(giftIn);   // 途中で配るメダル
   app.innerHTML=`<div class="wrap"><div class="top"><div class="ttl">${NAME}<small>先生のPC${CLEAN&&SESS.cls?' ・ '+esc(SESS.cls):''}</small></div><span class="sp"></span>
       <span class="chip" id="conn"><i class="dot"></i><span>稼働中</span></span>
       ${CLEAN?`<button class="btn pri" id="toRp">${CI.last?'結果を出す(掃除当番を決める)':esc(CI.next)+'へ進む'}</button>`:'<button class="btn danger" id="stop">停止する(全員を精算)</button>'}</div>
