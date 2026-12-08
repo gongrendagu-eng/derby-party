@@ -1009,11 +1009,45 @@ function playFx(k,side,idx){const t=fxPos(side,idx);if(!t)return;
   fxL.push(o);if(!fxOn){fxOn=true;requestAnimationFrame(fxLoop);}}
 function fxLoop(now){const cv=$('fxCv'),g=cv.getContext('2d');g.clearRect(0,0,1080,810);
   for(let i=fxL.length-1;i>=0;i--){const o=fxL[i],p=Math.max(0,(now-o.t0)/o.d);if(p>=1||!BT){fxL.splice(i,1);continue;}
-    g.save();g.shadowColor='rgba(0,0,0,.7)';g.shadowBlur=5;FXD[o.k].f(g,o,p);g.shadowBlur=0;const im=FXI[o.k];
-    if(im&&im.complete&&im.naturalWidth){const s=o.sz*1.4*(.55+.6*ease(cl01(p*1.6))),a=p<.6?1:1-(p-.6)/.4;g.globalAlpha=a;g.imageSmoothingEnabled=false;g.globalCompositeOperation='lighter';
-      g.drawImage(im,o.x-s/2,o.y-s/2*im.naturalHeight/im.naturalWidth,s,s*im.naturalHeight/im.naturalWidth);}
+    g.save();g.shadowColor='rgba(0,0,0,.7)';g.shadowBlur=5;const im=FXI[o.k];
+    if(im&&im.complete&&im.naturalWidth){if(FXE[o.k])FXE[o.k](g,o,p);g.shadowBlur=0;g.globalAlpha=1;drawFxImg(g,o,p,im);}else FXD[o.k].f(g,o,p);
     g.restore();}
   if(fxL.length)requestAnimationFrame(fxLoop);else{fxOn=false;g.clearRect(0,0,1080,810);}}
+// 絵があるときに足す光・火花・画面の光
+const FXE={
+ hit:(g,o,p)=>sparks(g,o,p,8,.75,['#fff3a0','#fff'],8),
+ smash:(g,o,p)=>{flash(g,.55*(1-p*4),'#fff');sparks(g,o,p,14,1.05,['#ffb030','#fff','#ff5020'],10);},
+ thunder:(g,o,p)=>flash(g,(p<.12||(p>.28&&p<.36))?.55:0,'#fff8c0'),
+ fire:(g,o,p)=>{if(p<.35)FXD.fire.f(g,o,p);else sparks(g,o,(p-.35)/.65,14,.75,['#fff3a0','#ffb030','#ff5020'],9);},
+ fire2:(g,o,p)=>flash(g,.3*(1-p*2),'#ff8a20'),
+ ice:(g,o,p)=>{if(p>.45)sparks(g,o,(p-.45)/.55,16,.85,['#ffffff','#bff0ff','#6ac8ff'],8);},
+ dark:(g,o,p)=>flash(g,.25*Math.sin(p*3.14),'#1a0028'),
+ holy:(g,o,p)=>flash(g,.45*(1-p*3),'#ffffff'),
+ revive:(g,o,p)=>rising(g,o,p,10,['#ffe680','#ffffff'],'plus'),
+ heal:(g,o,p)=>rising(g,o,p,8,['#9dffb0','#ffffff'],'plus'),
+};
+// 絵の動かし方（種類ごと）
+function drawFxImg(g,o,p,im){const ar=im.naturalHeight/im.naturalWidth,fade=p<.6?1:1-(p-.6)/.4,bot=o.y+o.sz*.45;g.imageSmoothingEnabled=false;
+  const put=(cx,cy,w,h,a,rot,sy)=>{g.save();g.globalAlpha=Math.max(0,Math.min(1,a));g.translate(cx,cy);if(rot)g.rotate(rot);if(sy)g.scale(1,sy);g.drawImage(im,-w/2,-h/2,w,h);g.restore();};
+  const pillarH=()=>o.mine?o.sz*1.5:Math.max(o.sz*1.5,bot-o.top);
+  switch(o.k){
+   case 'hit':{const w=o.sz*1.25*(.35+.8*ease(cl01(p*3)));put(o.x,o.y,w,w*ar,fade,p*.4);break;}
+   case 'smash':{const w=o.sz*1.7*(.3+.75*ease(cl01(p*2.5)));put(o.x,o.y,w,w*ar,fade,p*.3);break;}
+   case 'claw':{const w=o.sz*1.35,h=w*ar,q=ease(cl01(p/.3));g.save();g.beginPath();g.rect(o.x-w/2,o.y-h/2,w*q+2,h*q+2);g.clip();put(o.x,o.y,w,h,fade);g.restore();break;}
+   case 'fang':case 'bite':{const w=o.sz*1.3,q=ease(cl01(p/.3));put(o.x,o.y,w,w*ar,fade,0,1.8-.8*q);break;}
+   case 'stone':{const w=o.sz*1.35,q=ease(cl01(p/.45));put(o.x,o.y-o.sz*1.3*(1-q),w,w*ar,fade);break;}
+   case 'wind':case 'blizzard':{const w=o.sz*1.35*(.7+.4*ease(cl01(p*2)));put(o.x+Math.sin(p*9)*8,o.y,w,w*ar,fade,o.k==='wind'?p*5:Math.sin(p*6)*.08);break;}
+   case 'fire':{if(p<.35)break;const q=(p-.35)/.65,w=o.sz*1.4*(.4+.8*ease(cl01(q*2.5)));put(o.x,o.y,w,w*ar,q<.55?1:1-(q-.55)/.45);break;}
+   case 'fire2':{const w=o.sz*1.25,h=w*ar*1.15,sy=ease(cl01(p/.3))*(1+.05*Math.sin(p*40));g.save();g.translate(0,bot);g.scale(1+.04*Math.sin(p*33),sy);put(o.x,-h/2,w,h,fade);g.restore();break;}
+   case 'flame':{const w=o.sz*1.7,q=ease(cl01(p/.4));put(o.x-o.sz*1.3*(1-q),o.y,w,w*ar,fade);break;}
+   case 'thunder':{if(p>.75)break;const h=Math.max(o.sz*1.4,o.y+o.sz*.25-(o.mine?0:o.top)),w=h/ar,q=cl01(p/.14),top=o.y+o.sz*.25-h;
+     g.save();g.beginPath();g.rect(o.x-w,top,w*2,h*q);g.clip();put(o.x,top+h/2,w,h,(Math.floor(p*16)%3?1:.45)*(p<.55?1:1-(p-.55)/.2));g.restore();break;}
+   case 'ice':{const q=ease(cl01(p/.45)),w=o.sz*1.25*(1.9-.9*q);put(o.x,o.y,w,w*ar,p<.45?q:1-(p-.45)/.55,(1-q)*2);break;}
+   case 'heal':case 'cure':case 'poison':{const w=o.sz*1.25,h=w*ar;put(o.x,bot-h/2-p*o.sz*.15,w,h,Math.sin(p*3.14)*1.3);break;}
+   case 'revive':case 'holy':{const h=pillarH(),w=h/ar*(o.k==='holy'?1:.9);g.save();g.translate(o.x,bot);g.scale(.3+.7*ease(cl01(p/.3)),1);put(0,-h/2,w,h,Math.sin(p*3.14)*1.4);g.restore();break;}
+   case 'dark':{const w=o.sz*1.6*(.3+.9*ease(cl01(p*1.6)));put(o.x,o.y,w,w*ar,fade,p*.8);break;}
+   default:{const w=o.sz*1.35*(.55+.6*ease(cl01(p*2)));put(o.x,o.y,w,w*ar,fade);}
+  }}
 // 小さな部品
 function px(g,x,y,s,c){g.fillStyle=c;g.fillRect(Math.round(x-s/2),Math.round(y-s/2),Math.round(s),Math.round(s));}
 function star(g,x,y,r1,r2,n,rot,c){g.beginPath();for(let i=0;i<n*2;i++){const r=i%2?r1:r2,a=rot+i*Math.PI/n;g.lineTo(x+Math.cos(a)*r,y+Math.sin(a)*r);}g.closePath();g.fillStyle=c;g.fill();}
