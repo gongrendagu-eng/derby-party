@@ -2371,6 +2371,11 @@ async function mgHostOpen(cfg,sv){
     if(sess.st==='ready')MGH.clean.update(cfg.cs,{st:'playing',room:H.code}).catch(()=>{});
     else MGH.clean.update(cfg.cs,{room:H.code}).catch(()=>{});
     MGH.onClean(v=>{const c=v&&v[cfg.cs];const st=c?c.st:'';if(st!==H.sessSt){H.sessSt=st;renderSide()}});
+    // 先生が管理画面から途中で配ったメダルを受け取る(mg-core の MG.cleanGifts)。結果発表が始まったら受け取らない
+    const giftOk=()=>!!MGH&&['lobby','bet','dbl','draw','result'].includes(H.phase);
+    MGH.onClean(()=>{if(MG.cleanGifts)MG.cleanGifts(MGH,cfg.cs,MG_GID_CL+'_'+cfg.cs,{bal:sid=>{const r=H.roster['m_'+sid];return r?r.b:0},
+      add:(sid,d)=>{const r=H.roster['m_'+sid];if(r){r.b+=d;r.b0=(r.b0||0)+d}},ok:giftOk,
+      done:(g,n)=>{try{if(H.phase==='lobby')refreshLobby();renderSide();pubState(true);setHitInfo(`先生がメダルを配りました（${MG.giftLabel(g)}・${n}人）`)}catch(e){console.warn(e)}}})});
   }else{
     // フリーモード:いまこのゲームに座っている人を、口座の枚数のまま並べなおす
     H.roster={};H.phase='lobby';H.gno=sv?H.gno:0;

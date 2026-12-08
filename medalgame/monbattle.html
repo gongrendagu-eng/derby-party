@@ -1849,6 +1849,10 @@ async function hostMain(){
   let seen=false;
   HOST.onClean(v=>{ const c=v&&v[CLEAN]; if(c&&c.st!=='cancel') seen=true; if(seen&&HOST&&!busyNext&&(!c||c.st==='cancel')){ const H=HOST; HOST=null; H.stop().catch(()=>{}); fail('掃除決めが中止されました','このタブは閉じてかまいません。'); } });
   const names=()=>{ const a=HOST.acc(); let ch=false; for(const s of S.students){ const n=a[s.sid]&&a[s.sid].n&&String(a[s.sid].n).replace(/[<>&"]/g,'').slice(0,20); if(n&&n!==s.name){ s.name=n; ch=true; } } if(ch) sync(); };
+  // 先生が管理画面から途中で配ったメダルを受け取る(mg-core の MG.cleanGifts)
+  const bySid=sid=>S.students.find(s=>s.sid===sid);
+  HOST.onClean(()=>{ if(!HOST||!MG.cleanGifts) return; MG.cleanGifts(HOST,CLEAN,GID,{bal:sid=>{ const s=bySid(sid); return s?s.medal||0:0; },add:(sid,d)=>{ const s=bySid(sid); if(s) s.medal=(s.medal||0)+d; },ok:()=>!!HOST&&!busyNext,
+    done:(g,n)=>{ sync(); persistNow(); toast('先生がメダルを配りました('+MG.giftLabel(g)+'・'+n+'人)'); }}); });
   HOST.onAcc(names); names();
   HOST.onConn&&HOST.onConn(ok=>{ CONN=ok; render(); });
   HOST.be.on(T+'/here',v=>{ HERE=new Set(Object.keys(v||{})); render(); });
