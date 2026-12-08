@@ -96,7 +96,7 @@ img.px,canvas{image-rendering:pixelated;image-rendering:crisp-edges}
     <div style="flex-grow:1;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));grid-template-rows:auto 1fr 1fr auto;gap:12px">
       <button class="btn" style="grid-column:span 3;display:flex;align-items:center;justify-content:space-between;background:#7a2a1a;border-color:#f4c542;padding:18px 24px" onclick="openAdventure()"><span style="font-size:32px">冒険に出る</span><span style="font-size:16px;color:#ffe08a" id="tOpen"></span></button>
       <button class="btn fac" onclick="inn()"><b>宿屋</b><span class="sub">全回復（牧場の子も）</span><span class="gold">50枚</span></button>
-      <button class="btn fac" onclick="openShop()"><b><img class="px" data-ic="herb" style="width:28px;height:28px;vertical-align:-5px"> 道具屋</b><span class="sub">やくそう・帰還のつばさ</span><span class="gold">50枚〜</span></button>
+      <button class="btn fac" onclick="openShop()"><b><img class="px" data-ic="herb" style="width:28px;height:28px;vertical-align:-5px"> 道具屋</b><span class="sub">やくそう・どくけし草・つばさ</span><span class="gold">30枚〜</span></button>
       <button class="btn fac" onclick="openEgg()"><b><img class="px" data-ic="egg" style="width:28px;height:28px;vertical-align:-5px"><img class="px" data-ic="egg2" style="width:28px;height:28px;vertical-align:-5px"> タマゴ屋</b><span class="sub">ふつう／金のタマゴ</span><span class="gold">500／2000枚</span></button>
       <button class="btn fac" onclick="openBreed()"><b><img class="px" data-ic="ring" style="width:28px;height:28px;vertical-align:-5px"> 配合所</b><span class="sub">2体から新しい仲間</span><span class="gold">200枚</span></button>
       <button class="btn fac" onclick="openArena()"><b><img class="px" data-ic="crown" style="width:28px;height:28px;vertical-align:-5px"> 闘技場</b><span class="sub">友達と対戦・賭け</span><span class="gold">賭け 0〜500枚</span></button>
@@ -279,7 +279,7 @@ const AREAS={
    pal:{f:'#e8e4dc',f2:'#e0c880',w:'#a0a8c0',wt:'#c8d0e0',o:'#60a0ff',wa:'#90c8f0',bg:'#70a8e0',ground:'#d8d4cc'}},
 };
 const AREA_ORDER=['grass','forest','cave','volcano','castle','tower'];
-const ITEMS={herb:{n:'やくそう',price:50,d:'HPを40回復'},herb2:{n:'上やくそう',price:150,d:'HPを150回復'},life:{n:'いのちの実',price:200,d:'たおれた仲間をHP半分で復活'},wing:{n:'帰還のつばさ',price:100,d:'ダンジョンから町へ帰る（袋のメダルを持ち帰る）'}};
+const ITEMS={herb:{n:'やくそう',price:50,d:'HPを40回復'},herb2:{n:'上やくそう',price:150,d:'HPを150回復'},antidote:{n:'どくけし草',price:30,d:'どくを なおす'},life:{n:'いのちの実',price:200,d:'たおれた仲間をHP半分で復活'},wing:{n:'帰還のつばさ',price:100,d:'ダンジョンから町へ帰る（袋のメダルを持ち帰る）'}};
 const LOOKS=['#3a8a3a','#3a6ad0','#c03a3a','#a050c0','#e0a030','#30a0a0'];
 
 // ===================== 仮の絵（ドット） =====================
@@ -407,7 +407,7 @@ function startTitle(){
   drawLooks();
   $('looks').onclick=e=>{const b=e.target.closest('[data-lk]');if(!b)return;look=+b.dataset.lk;drawLooks();};
   $('starters').onclick=e=>{const b=e.target.closest('[data-sp]');if(!b)return;
-    P={v:1,med:MODE==='pad'?(seatMed()||0):3000,bag:0,mons:[],party:[],items:{herb:3,herb2:0,life:1,wing:1},open:{grass:1},cleared:{},beaten:{},uidN:0,look};
+    P={v:1,med:MODE==='pad'?(seatMed()||0):3000,bag:0,mons:[],party:[],items:{herb:3,herb2:0,antidote:1,life:1,wing:1},open:{grass:1},cleared:{},beaten:{},uidN:0,look};
     const m=newMon(b.dataset.sp,5);P.mons.push(m);P.party=[m.uid];save();goTown('ようこそ ルミナの町へ！ まずは はじまりの草原で 仲間をスカウトしよう。');};
 }
 const heroCache={};
@@ -439,11 +439,11 @@ function renderTown(msg){
 function monCard(m,extra){const st=stats(m.sp,m.lv,m.plus),s=SP[m.sp];const r=m.hp/st.mhp;const hc=m.hp<=0?'#666':r<.4?'#f0a030':'#5ad16b';
   return `<div class="win mcard"${extra||''}><div class="icon"><img class="px" src="${spriteURL(m.sp)}"></div><div style="flex-grow:1;display:flex;flex-direction:column;gap:4px">
   <div class="row" style="justify-content:space-between;font-size:20px"><span>${m.sp}</span><span>Lv ${m.lv}</span></div>
-  <div class="sub" style="font-size:14px">${FAM[s.fam].n}系・${s.rank}ランク${m.hp<=0?' <span class="red">たおれている</span>':''}</div>
+  <div class="sub" style="font-size:14px">${FAM[s.fam].n}系・${s.rank}ランク${m.hp<=0?' <span class="red">たおれている</span>':m.poison?' <span style="color:#c080ff">どく</span>':''}</div>
   <div class="bar"><i style="width:${Math.round(100*clamp(r,0,1))}%;background:${hc}"></i></div>
   <div style="font-size:14px">HP ${m.hp}/${st.mhp}　MP ${m.mp}/${st.mmp}</div></div></div>`;}
 function inn(){
-  spend('inn',INN,{},()=>{P.mons.forEach(m=>{const st=stats(m.sp,m.lv,m.plus);m.hp=st.mhp;m.mp=st.mmp;});save();renderTown('宿屋「ゆっくり休んでいきな」<br>みんな 元気になった！（'+INN+'枚）');});
+  spend('inn',INN,{},()=>{P.mons.forEach(m=>{const st=stats(m.sp,m.lv,m.plus);m.hp=st.mhp;m.mp=st.mmp;m.poison=false;});save();renderTown('宿屋「ゆっくり休んでいきな」<br>みんな 元気になった！（'+INN+'枚）');});
 }
 function soon(n,v){modal(`<h2>${n}</h2><div style="font-size:20px;line-height:1.7">${n}は 試作の ${v} で作ります。</div><div style="margin-top:16px"><button class="btn" onclick="closeModal()">とじる</button></div>`);}
 function openShop(field){
@@ -700,9 +700,9 @@ function reveal(){const r=AREAS[D.area].view;for(let y=D.y-r;y<=D.y+r;y++)for(le
 function renderDun(){
   const A=AREAS[D.area];$('dTitle').innerHTML=A.n+'　'+D.floor+'階 <span class="sub" style="font-size:18px">／ '+A.floors+'階</span>';
   $('dBag').textContent=P.bag;$('dPvp').innerHTML=A.pvp?'<span class="red">プレイヤー戦あり</span>':'<span class="sub">プレイヤー戦なし</span>';
-  $('dParty').innerHTML=partyMons().map(m=>{const st=stats(m.sp,m.lv,m.plus);return `<div class="row" style="justify-content:space-between${m.hp<=0?';color:#777':m.hp/st.mhp<.4?';color:#f0a030':''}"><span>${m.sp} Lv${m.lv}</span><span>HP ${m.hp}/${st.mhp}　MP ${m.mp}</span></div>`;}).join('');
+  $('dParty').innerHTML=partyMons().map(m=>{const st=stats(m.sp,m.lv,m.plus);return `<div class="row" style="justify-content:space-between${m.hp<=0?';color:#777':m.hp/st.mhp<.4?';color:#f0a030':''}"><span>${m.sp} Lv${m.lv}${m.poison&&m.hp>0?' <span style="color:#c080ff">どく</span>':''}</span><span>HP ${m.hp}/${st.mhp}　MP ${m.mp}</span></div>`;}).join('');
   const n=Object.values(others).filter(o=>o.area===D.area&&o.floor===D.floor&&Date.now()-o.ts<6000).length;
-  $('dInfo').textContent='この階には ほかに '+n+'人の冒険者がいる　／　1歩ごとに '+Math.round(A.enc*100)+'% で野生のモンスターが出る';
+  $('dInfo').textContent='この階には ほかに '+n+'人の冒険者がいる';
   drawMap();
 }
 function drawMap(){
@@ -744,15 +744,26 @@ function step(dx,dy){
   const k=nx+','+ny,o=D.map.obj[k],A=AREAS[D.area];let ev=false;
   if(o){
     if(o.t==='T'&&!D.opened[floorKey()+k]){D.opened[floorKey()+k]=1;P.bag+=o.v;bagOp('chest',{f:D.floor,x:nx,y:ny});ev=true;$('dMsg').innerHTML=`宝箱を あけた！<br>${ic('medal',22)} メダルを <span class="gold">${o.v}枚</span> 手に入れた！（袋へ）`;save();}
-    else if(o.t==='F'){ev=true;partyMons().forEach(m=>{if(m.hp>0){const st=stats(m.sp,m.lv,m.plus);m.hp=st.mhp;m.mp=st.mmp;}});save();$('dMsg').innerHTML='回復の泉だ。<br>パーティの HPとMPが 回復した！（たおれた仲間は もどらない）';}
+    else if(o.t==='F'){ev=true;partyMons().forEach(m=>{if(m.hp>0){const st=stats(m.sp,m.lv,m.plus);m.hp=st.mhp;m.mp=st.mmp;m.poison=false;}});save();$('dMsg').innerHTML='回復の泉だ。<br>パーティの HPとMPが 回復し、どくも 消えた！（たおれた仲間は もどらない）';}
     else if(o.t==='S'){ev=true;stopWalk();renderDun();modal(`<h2>下り階段</h2><div style="font-size:20px">${D.floor+1}階へ 降りますか？</div><div class="row" style="margin-top:16px"><button class="btn" onclick="closeModal();D.floor++;enterFloor()">降りる</button><button class="btn" onclick="closeModal()">まだ</button></div>`);return true;}
     else if(o.t==='D'){ev=true;stopWalk();renderDun();modal(`<h2>帰還の扉</h2><div style="font-size:20px;line-height:1.7">町へ帰りますか？<br>袋のメダル ${P.bag}枚を 持ち帰れる。</div><div class="row" style="margin-top:16px"><button class="btn" onclick="closeModal();goTown('帰還の扉で 町へ帰ってきた。')">町へ帰る</button><button class="btn" onclick="closeModal()">先へ進む</button></div>`);return true;}
     else if(o.t==='B'&&!D.bossDone){ev=true;stopWalk();renderDun();startBoss();return true;}
   }
+  poisonStep(ev);
   renderDun();
   if(checkPvp())return true;
   if(!ev){if(D.safe>0)D.safe--;else if(R()<A.enc){stopWalk();startWild();return true;}}
   return true;
+}
+// どく：10歩ごとに ダメージ（歩きでは HP1 で止まり、たおれない）
+const POISON_STEPS=10;
+function poisonStep(ev){
+  const ps=partyMons().filter(m=>m.poison&&m.hp>0);if(!ps.length){D.pst=0;return;}
+  D.pst=(D.pst||0)+1;if(D.pst<POISON_STEPS)return;D.pst=0;
+  const parts=ps.map(m=>{const st=stats(m.sp,m.lv,m.plus);const d=Math.min(m.hp-1,Math.max(1,Math.floor(st.mhp/16)));m.hp-=d;return m.sp+'に '+d+'の ダメージ';});
+  save();const t='<span style="color:#c080ff">どくが からだを むしばむ！</span> '+parts.join('、')+'！';
+  $('dMsg').innerHTML=ev?$('dMsg').innerHTML+'<br>'+t:t;
+  const cv=$('map');cv.style.transition='none';cv.style.filter='sepia(1) hue-rotate(230deg) saturate(3)';setTimeout(()=>{cv.style.transition='filter .4s';cv.style.filter='';},120);
 }
 // 十字キー・タップ・キーボード
 let holdT=null;
@@ -776,16 +787,28 @@ function useWing(){
   if(!canAct())return;if(!(P.items.wing>0)){toast('帰還のつばさを 持っていない');return;}
   modal(`<h2>帰還のつばさ</h2><div style="font-size:20px;line-height:1.7">町へ帰りますか？（のこり ${P.items.wing}個）<br>袋のメダル ${P.bag}枚を 持ち帰れる。</div><div class="row" style="margin-top:16px"><button class="btn" onclick="closeModal();P.items.wing--;goTown('帰還のつばさで 町へ帰ってきた。')">使う</button><button class="btn" onclick="closeModal()">やめる</button></div>`);
 }
-function openItems(where,cb){
-  const keys=['herb','herb2','life'];
-  const rows=keys.map(k=>`<div class="row" style="justify-content:space-between;padding:8px 0;border-bottom:1px solid #333"><div style="font-size:20px">${ic(k,26)} ${ITEMS[k].n} ×${P.items[k]||0} <span class="sub" style="font-size:15px">${ITEMS[k].d}</span></div>
-    <div class="row">${partyMons().map(m=>`<button class="btn" style="font-size:16px;padding:6px 10px" ${(P.items[k]>0)?'':'disabled'} onclick="fieldItem('${k}',${m.uid})">${m.sp}</button>`).join('')}</div></div>`).join('');
-  modal(`<h2>どうぐ</h2>${rows}<div style="margin-top:14px"><button class="btn" onclick="closeModal()">とじる</button></div>`);
+const USE_ITEMS=['herb','herb2','antidote','life'];
+let FI=null;
+// その道具をその子に使えるか（使えないときは理由）
+function itemNG(k,hp,mhp,poison){if(k==='life')return hp>0?'たおれていない':'';if(hp<=0)return 'たおれている';
+  if(k==='antidote')return poison?'':'どくではない';return hp>=mhp?'HPは満タン':'';}
+function openItems(where,msg){
+  if(!FI||!(P.items[FI]>0))FI=USE_ITEMS.find(k=>P.items[k]>0)||null;
+  const its=USE_ITEMS.map(k=>`<button class="btn${FI===k?' sel':''}" style="font-size:17px;padding:8px 12px" ${(P.items[k]>0)?'':'disabled'} onclick="FI='${k}';openItems()">${ic(k,24)} ${ITEMS[k].n} ×${P.items[k]||0}</button>`).join('');
+  const cards=FI?partyMons().map(m=>{const st=stats(m.sp,m.lv,m.plus);const ng=itemNG(FI,m.hp,st.mhp,m.poison);
+    return `<div style="position:relative">${monCard(m,ng?' style="opacity:.45"':` style="cursor:pointer;border-color:#f4c542" onclick="fieldItem('${FI}',${m.uid})"`)}${ng?`<div class="sub" style="position:absolute;right:14px;bottom:10px;font-size:14px">${ng}</div>`:''}</div>`;}).join(''):'';
+  modal(`<h2>どうぐ</h2><div class="row" style="flex-wrap:wrap;gap:8px">${its}</div>
+    ${FI?`<div class="sub" style="font-size:16px;margin:10px 0 6px">${ITEMS[FI].n}：${ITEMS[FI].d}　→ <span style="color:#f4c542">だれに つかう？（モンスターをタップ）</span></div>
+    <div style="display:flex;flex-direction:column;gap:6px">${cards}</div>`:'<div class="sub" style="font-size:18px;margin:12px 0">使える どうぐを 持っていない。</div>'}
+    ${msg?`<div style="font-size:18px;margin-top:10px;color:#7ee08a">${msg}</div>`:''}
+    <div style="margin-top:14px"><button class="btn" onclick="closeModal()">とじる</button></div>`);
 }
-function fieldItem(k,uid){const m=monById(uid),st=stats(m.sp,m.lv,m.plus);
-  if(k==='life'){if(m.hp>0){toast('たおれていない');return;}m.hp=Math.ceil(st.mhp/2);}
-  else{if(m.hp<=0){toast('たおれている');return;}if(m.hp>=st.mhp){toast('HPは満タン');return;}m.hp=Math.min(st.mhp,m.hp+(k==='herb'?40:150));}
-  P.items[k]--;save();openItems();if(D)renderDun();}
+function fieldItem(k,uid){const m=monById(uid),st=stats(m.sp,m.lv,m.plus);if(!(P.items[k]>0))return;
+  const ng=itemNG(k,m.hp,st.mhp,m.poison);if(ng){toast(ng);return;}let msg;
+  if(k==='life'){m.hp=Math.ceil(st.mhp/2);m.poison=false;msg=m.sp+'が 生きかえった！';}
+  else if(k==='antidote'){m.poison=false;msg=m.sp+'の どくが 消えた！';}
+  else{const h=Math.min(st.mhp-m.hp,k==='herb'?40:150);m.hp+=h;msg=m.sp+'の HPが '+h+' 回復した！';}
+  P.items[k]--;save();openItems(null,msg);if(D)renderDun();}
 
 // ===================== 戦い =====================
 let BT=null;
@@ -794,7 +817,7 @@ const DMG=(s,i,v)=>'\u0003'+s+''+i+'|'+v+'\u0004';
 const KO=(s,i)=>'\u0005'+s+''+i+'\u0006';
 function mkUnit(src,side,idx){const st=stats(src.sp,src.lv,src.plus);
   return {uid:src.uid||0,sp:src.sp,name:src.name||src.sp,lv:src.lv,hp:src.hp!=null?src.hp:st.mhp,mp:src.mp!=null?src.mp:st.mmp,mhp:st.mhp,mmp:st.mmp,atk:st.atk,def:st.def,agi:st.agi,int:st.int,
-    plus:src.plus,inh:src.inh,skills:skillsOf(src.sp,src.lv,src.inh),boss:SP[src.sp].boss,rank:SP[src.sp].rank,poison:false,guard:false,angry:0,side,idx};}
+    plus:src.plus,inh:src.inh,skills:skillsOf(src.sp,src.lv,src.inh),boss:SP[src.sp].boss,rank:SP[src.sp].rank,poison:!!src.poison&&(src.hp==null||src.hp>0),guard:false,angry:0,side,idx};}
 function partyUnits(){return partyMons().map((m,i)=>mkUnit(m,0,i));}
 function nameFoes(list){const c={};list.forEach(u=>c[u.sp]=(c[u.sp]||0)+1);partyMons().forEach(m=>{if(c[m.sp])c[m.sp]+=1;});const n={};list.forEach(u=>{if(c[u.sp]>1){n[u.sp]=(n[u.sp]||0)+1;u.name=u.sp+'ABCD'[n[u.sp]-1];}});}
 function startWild(){
@@ -844,7 +867,7 @@ function nextInput(dir){
 function cmdBtn(label,fn,dis,extra){return `<button class="btn" style="padding:6px 12px;font-size:19px;${extra||''}" ${dis?'disabled':''} onclick="${fn}">${label}</button>`;}
 function renderCmd(){
   const u=mySide()[BT.ci];const k=BT.kind;const party=k==='wild'||k==='boss';
-  const it=(P.items.herb||0)+(P.items.herb2||0)+(P.items.life||0);
+  const it=USE_ITEMS.reduce((a,k)=>a+(P.items[k]||0),0);
   let h=`<div class="row" style="justify-content:space-between"><span style="font-size:20px;color:#f4c542">${u.name}は どうする？</span><span id="pvTimer" class="red" style="font-size:18px"></span></div>`;
   h+=`<div class="grid2">${cmdBtn('こうげき','cmdAtk()')}${cmdBtn('とくぎ','cmdSkillList()',!u.skills.length)}${cmdBtn('ぼうぎょ','setCmd({act:\'guard\'})')}${cmdBtn('どうぐ','cmdItems()',k==='pvp'||!it)}`;
   if(party){const sc=alive(foeSide()).filter(f=>!f.boss);const cost=sc.length?Math.min(...sc.map(f=>SCOUT_COST[f.rank]||999)):0;
@@ -856,14 +879,19 @@ function firstAlive(){return mySide().findIndex(u=>u.hp>0);}
 function setCmd(c){BT.cmds[BT.ci]=c;nextInput(1);}
 function pickFoe(cb,title){BT.tgPick={foe:true,done:i=>{BT.tgPick=null;cb(i);}};renderBattle();
   const fs=foeSide();$('bCmd').innerHTML=`<div style="font-size:19px;color:#f4c542">${title||'だれに？'}（相手をタップしてもOK）</div><div class="grid2">${fs.map((f,i)=>f.hp>0?cmdBtn((BT.kind==='pvp'?'あいての ':'')+f.name,`BT.tgPick.done(${i})`):'').join('')}</div>${cmdBtn('もどる','BT.tgPick=null;renderBattle();renderCmd()')}`;}
-function pickAlly(cb,dead){const s=mySide();$('bCmd').innerHTML=`<div style="font-size:19px;color:#f4c542">だれに？</div><div class="grid2">${s.map((a,i)=>cmdBtn(a.name+' <span style="font-size:14px">'+a.hp+'/'+a.mhp+'</span>',`BT._ac(${i})`,dead?a.hp>0:a.hp<=0)).join('')}</div>${cmdBtn('もどる','renderCmd()')}`;BT._ac=cb;}
+function pickAlly(cb,k){const s=mySide();
+  const lab=a=>{const hr=clamp(a.hp/a.mhp,0,1);const ng=k?itemNG(k,a.hp,a.mhp,a.poison):(a.hp<=0?'たおれている':'');
+    return `<div style="display:flex;flex-direction:column;gap:2px;width:100%"><div class="row" style="justify-content:space-between"><span>${a.name}</span>${a.hp<=0?'<span class="red" style="font-size:13px">たおれている</span>':a.poison?'<span style="font-size:13px;color:#c080ff">どく</span>':''}</div>
+    <div class="row" style="gap:6px;font-size:13px"><div class="bar"><i style="width:${Math.round(hr*100)}%;background:${a.hp<=0?'#666':hr<.4?'#f0a030':'#5ad16b'}"></i></div><span style="white-space:nowrap">HP ${a.hp}/${a.mhp}</span></div>
+    ${ng&&a.hp>0?`<div class="sub" style="font-size:12px">${ng}</div>`:''}</div>`;};
+  $('bCmd').innerHTML=`<div style="font-size:19px;color:#f4c542">${k?ITEMS[k].n+'を ':''}だれに？</div><div class="grid2">${s.map((a,i)=>cmdBtn(lab(a),`BT._ac(${i})`,k?!!itemNG(k,a.hp,a.mhp,a.poison):a.hp<=0,'text-align:left')).join('')}</div>${cmdBtn('もどる','renderCmd()')}`;BT._ac=cb;}
 function cmdAtk(){pickFoe(i=>setCmd({act:'atk',target:i}));}
 function cmdSkillList(){const u=mySide()[BT.ci];
   $('bCmd').innerHTML=`<div style="font-size:19px;color:#f4c542">とくぎ（MP ${u.mp}）</div><div class="grid2">${u.skills.map(k=>cmdBtn(SK[k].n+` <span style="font-size:13px;color:#5aa0ff">${SK[k].mp}</span>`,`cmdSkill('${k}')`,u.mp<SK[k].mp)).join('')}</div>${cmdBtn('もどる','renderCmd()')}`;}
 function cmdSkill(k){const s=SK[k];if(s.t==='one')pickFoe(i=>setCmd({act:'skill',skill:k,target:i}));else if(s.t==='ally')pickAlly(i=>setCmd({act:'skill',skill:k,target:i}));else setCmd({act:'skill',skill:k});}
-function cmdItems(){const ks=['herb','herb2','life'].filter(k=>P.items[k]>0);
+function cmdItems(){const ks=USE_ITEMS.filter(k=>P.items[k]>0);
   $('bCmd').innerHTML=`<div style="font-size:19px;color:#f4c542">どうぐ</div><div class="grid2">${ks.map(k=>cmdBtn(ic(k,22)+' '+ITEMS[k].n+' ×'+P.items[k],`cmdItem('${k}')`)).join('')}</div>${cmdBtn('もどる','renderCmd()')}`;}
-function cmdItem(k){pickAlly(i=>{P.items[k]--;setCmd({act:'item',item:k,target:i});},k==='life');}
+function cmdItem(k){pickAlly(i=>{P.items[k]--;setCmd({act:'item',item:k,target:i});},k);}
 function cmdAuto(){const s=mySide();for(let i=0;i<s.length;i++){if(s[i].hp>0&&(i>=BT.ci||!BT.cmds[i]))BT.cmds[i]=aiCmd(s[i],s,foeSide());}BT.ci=s.length;submitCmds(BT.cmds);}
 function cmdScout(){pickFoe(i=>{const f=foeSide()[i];if(f.boss)return;const cost=SCOUT_COST[f.rank];spend('scout',cost,{sp:f.sp},()=>{save();partyAction('scout',i,cost);},()=>renderCmd());},'だれをスカウトする？');}
 function cmdFlee(){partyAction('flee');}
@@ -887,20 +915,21 @@ function resolveTurn(c0,c1){
   for(const a of acts){const u=a.u;if(u.hp<=0)continue;if(alive(BT.sides[1-u.side]).length===0)break;
     const c=a.c||aiCmd(u,BT.sides[u.side],BT.sides[1-u.side]);doAct(u,c,push);}
   // ターンの終わり
-  BT.sides.forEach(s=>s.forEach(u=>{u.guard=false;if(u.angry>0)u.angry--;if(u.hp>0&&u.poison){const d=Math.max(1,Math.floor(u.mhp/12));u.hp=Math.max(0,u.hp-d);push('<span style="color:#c080ff">どくが まわった！</span><br>'+DMG(u.side,u.idx,d)+(u.hp<=0?'<br>'+KO(u.side,u.idx):''));}}));
+  BT.sides.forEach(s=>s.forEach(u=>{u.guard=false;if(u.angry>0)u.angry--;if(u.hp>0&&u.poison){const d=Math.max(1,Math.floor(u.mhp/12));u.hp=Math.max(0,u.hp-d);if(u.hp<=0)u.poison=false;push('<span style="color:#c080ff">どくが まわった！</span><br>'+DMG(u.side,u.idx,d)+(u.hp<=0?'<br>'+KO(u.side,u.idx):''));}}));
   return ev;
 }
 function retarget(side,i){const s=BT.sides[side];if(s[i]&&s[i].hp>0)return s[i];const al=alive(s);return al.length?pick(al):null;}
 function hurt(u,t,v,push,pre){
-  v=Math.max(1,Math.round(v*(t.guard?.5:1)*(u.angry>0?1.5:1)));t.hp=Math.max(0,t.hp-v);
+  v=Math.max(1,Math.round(v*(t.guard?.5:1)*(u.angry>0?1.5:1)));t.hp=Math.max(0,t.hp-v);if(t.hp<=0)t.poison=false;
   push((pre||'')+DMG(t.side,t.idx,v)+(t.hp<=0?'<br>'+KO(t.side,t.idx):''));return v;}
 function phys(u,t,pw){if(R()<1/16)return {v:u.atk*pw*1.5,crit:true};return {v:Math.max(u.atk*pw*.15,(u.atk*pw-t.def*.4))*(.85+R()*.3)};}
 function doAct(u,c,push){
   const me=TK(u.side,u.idx),foe=1-u.side;
   if(c.act==='guard'){push(me+'は みをまもっている。');return;}
   if(c.act==='item'){const t=BT.sides[u.side][c.target];const it=ITEMS[c.item];
-    if(c.item==='life'){if(t.hp>0){push(me+'は '+it.n+'を つかった！ しかし こうかがなかった。');return;}t.hp=Math.ceil(t.mhp/2);push(me+'は '+it.n+'を つかった！<br>'+TK(t.side,t.idx)+'が 生きかえった！');return;}
+    if(c.item==='life'){if(t.hp>0){push(me+'は '+it.n+'を つかった！ しかし こうかがなかった。');return;}t.hp=Math.ceil(t.mhp/2);t.poison=false;push(me+'は '+it.n+'を つかった！<br>'+TK(t.side,t.idx)+'が 生きかえった！');return;}
     if(t.hp<=0){push(me+'は '+it.n+'を つかった！ しかし こうかがなかった。');return;}
+    if(c.item==='antidote'){if(!t.poison){push(me+'は '+it.n+'を つかった！ しかし こうかがなかった。');return;}t.poison=false;push(me+'は '+it.n+'を つかった！<br>'+TK(t.side,t.idx)+'の どくが 消えた！');return;}
     const h=Math.min(t.mhp-t.hp,c.item==='herb'?40:150);t.hp+=h;push(me+'は '+it.n+'を つかった！<br>'+TK(t.side,t.idx)+'の HPが '+h+'回復した！');return;}
   if(c.act==='atk'){const t=retarget(foe,c.target);if(!t)return;const r=phys(u,t,1);hurt(u,t,r.v,push,me+'の こうげき！<br>'+(r.crit?'会心の一撃！ ':''));return;}
   if(c.act==='skill'){const s=SK[c.skill];if(u.mp<s.mp){push(me+'は '+s.n+'を となえようとした！ しかし MPがたりない！');return;}u.mp-=s.mp;
@@ -957,7 +986,7 @@ function afterTurn(){
   if(!alive(mySide()).length){endBattle('lose');return;}
   startInput();
 }
-function writeBack(){mySide().forEach(u=>{const m=monById(u.uid);if(m){m.hp=u.hp;m.mp=u.mp;}});}
+function writeBack(){mySide().forEach(u=>{const m=monById(u.uid);if(m){m.hp=u.hp;m.mp=u.mp;m.poison=!!u.poison&&u.hp>0;}});}
 function endBattle(res,data){
   const kind=BT.kind;writeBack();const lines=[];let btn=null;
   if(res==='flee'){BT=null;show('sDun');renderDun();$('dMsg').innerHTML='うまく にげきれた。';D.safe=3;sendPos();return;}
@@ -1008,7 +1037,7 @@ function checkPvp(){
     }}
   return false;
 }
-function unitData(u){return {sp:u.sp,lv:u.lv,hp:u.hp,mp:u.mp,uid:u.uid,plus:u.plus,inh:u.inh};}
+function unitData(u){return {sp:u.sp,lv:u.lv,hp:u.hp,mp:u.mp,uid:u.uid,plus:u.plus,inh:u.inh,poison:u.poison?1:0};}
 function onNet(m){if(!m||m.from===ME||!P)return;
   if(m.t==='pos'){others[m.from]={area:m.area,floor:m.floor,x:m.x,y:m.y,busy:m.busy,ts:Date.now()};
     if(D&&!BT&&m.area===D.area&&m.floor===D.floor&&canAct())checkPvp();return;}
