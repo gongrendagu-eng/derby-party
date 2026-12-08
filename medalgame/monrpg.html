@@ -99,7 +99,7 @@ img.px,canvas{image-rendering:pixelated;image-rendering:crisp-edges}
       <button class="btn fac" onclick="openShop()"><b><img class="px" data-ic="herb" style="width:28px;height:28px;vertical-align:-5px"> 道具屋</b><span class="sub">やくそう・帰還のつばさ</span><span class="gold">50枚〜</span></button>
       <button class="btn fac" onclick="openEgg()"><b><img class="px" data-ic="egg" style="width:28px;height:28px;vertical-align:-5px"><img class="px" data-ic="egg2" style="width:28px;height:28px;vertical-align:-5px"> タマゴ屋</b><span class="sub">ふつう／金のタマゴ</span><span class="gold">500／2000枚</span></button>
       <button class="btn fac" onclick="openBreed()"><b><img class="px" data-ic="ring" style="width:28px;height:28px;vertical-align:-5px"> 配合所</b><span class="sub">2体から新しい仲間</span><span class="gold">200枚</span></button>
-      <button class="btn fac" onclick="soon('闘技場','v4')"><b><img class="px" data-ic="crown" style="width:28px;height:28px;vertical-align:-5px"> 闘技場</b><span class="sub">友達と対戦・賭け</span><span class="gold">0〜500枚</span></button>
+      <button class="btn fac" onclick="openArena()"><b><img class="px" data-ic="crown" style="width:28px;height:28px;vertical-align:-5px"> 闘技場</b><span class="sub">友達と対戦・賭け</span><span class="gold">賭け 0〜500枚</span></button>
       <button class="btn fac" onclick="openRanch()"><b>牧場</b><span class="sub">モンスターを見る</span><span class="gold">広げる 200枚</span></button>
       <div id="tDbg" style="grid-column:span 3;display:flex;gap:8px;flex-wrap:wrap;align-items:center"><span class="sub" style="font-size:14px">試作用：</span>
         <button class="btn dbg" onclick="dbg('med')">+1000枚</button><button class="btn dbg" onclick="dbg('open')">全部の場所を開く</button><button class="btn dbg" onclick="dbg('lv')">パーティLv+5</button><button class="btn dbg" onclick="dbg('reset')">データを消す</button></div>
@@ -805,7 +805,7 @@ function startWild(){
 function startBoss(){const A=AREAS[D.area];const u=mkUnit({sp:A.boss[0],lv:A.boss[1]},1,0);beginBattle('boss',partyUnits(),[u],'ボスの '+TK(1,0)+'が 立ちはだかった！');}
 function beginBattle(kind,mine,foes,first,opt){
   BT=Object.assign({kind,sides:[mine,foes],my:0,cmds:[],ci:0,busy:false},opt||{});
-  BT.bg=D?AREAS[D.area].pal:AREAS.grass.pal;BT.bgKey=D?D.area:'grass';BT.turnNo=0;BT.pcBy={};show('sBat');$('bMsg').innerHTML='';$('bMsg').dataset.l='[]';renderBattle();
+  BT.bg=D?AREAS[D.area].pal:AREAS.grass.pal;BT.bgKey=BT.arena?'arena':D?D.area:'grass';BT.turnNo=0;BT.pcBy={};show('sBat');$('bMsg').innerHTML='';$('bMsg').dataset.l='[]';renderBattle();
   sendPos();
   logLine(first);setTimeout(()=>{if(BT)startInput();},700);
 }
@@ -983,7 +983,7 @@ function endBattle(res,data){
 }
 function refreshUnits(){mySide().forEach(u=>{const m=monById(u.uid);if(!m)return;const st=stats(m.sp,m.lv,m.plus);Object.assign(u,{sp:m.sp,name:m.sp,lv:m.lv,hp:m.hp,mp:m.mp,mhp:st.mhp,mmp:st.mmp});});}
 function showResult(lines,btn){
-  BT.phase='result';refreshUnits();renderBattle();$('bCmd').innerHTML='<div class="sub" style="font-size:18px">……</div>';
+  BT.phase='result';if(!BT.arena)refreshUnits();renderBattle();$('bCmd').innerHTML='<div class="sub" style="font-size:18px">……</div>';
   const e=$('bMsg');e.dataset.l='[]';e.innerHTML='';let i=0;
   const nx=()=>{if(!BT)return;if(i<lines.length){logLine(lines[i++]);setTimeout(nx,lines[i-1].indexOf('<br>')>=0?1000:750);return;}
     $('bCmd').innerHTML=`<div style="font-size:19px;color:#f4c542">戦いが 終わった</div><button class="btn" style="text-align:center;font-size:22px;padding:14px" onclick="${btn[1]}">${btn[0]}</button>`;};
@@ -1012,13 +1012,16 @@ function unitData(u){return {sp:u.sp,lv:u.lv,hp:u.hp,mp:u.mp,uid:u.uid,plus:u.pl
 function onNet(m){if(!m||m.from===ME||!P)return;
   if(m.t==='pos'){others[m.from]={area:m.area,floor:m.floor,x:m.x,y:m.y,busy:m.busy,ts:Date.now()};
     if(D&&!BT&&m.area===D.area&&m.floor===D.floor&&canAct())checkPvp();return;}
+  if(m.t==='apeek'){if(ARS&&ARS.role==='a'&&ARS.code===m.code)bsend({t:'ainfo',to:m.from,code:m.code,rule:ARS.rule,bet:ARS.bet});return;}
   if(m.to!==ME)return;
+  if(m.t==='ainfo'){if(arPeekCb){const f=arPeekCb;arPeekCb=null;f({rule:m.rule,bet:m.bet,from:m.from});}return;}
+  if(m.t==='ajoin'){arOnJoin(m);return;}
   if(m.t==='req'){
     if(BT||pvpPending||!D||!AREAS[D.area].pvp||!partyMons().some(x=>x.hp>0)){bsend({t:'deny',to:m.from,bid:m.bid});return;}
     pvpPending={to:m.from,bid:m.bid,guest:true};stopWalk();closeModal();
     bsend({t:'acc',to:m.from,bid:m.bid,party:partyUnits().map(unitData),bag:P.bag});
     setTimeout(()=>{if(pvpPending&&pvpPending.bid===m.bid&&!BT)pvpPending=null;},4000);return;}
-  if(m.t==='deny'){if(pvpPending&&pvpPending.bid===m.bid)pvpPending=null;return;}
+  if(m.t==='deny'){if(pvpPending&&pvpPending.bid===m.bid){pvpPending=null;if(ARS&&ARS.role==='b')arEnd('void',()=>{closeModal();renderTown('相手と つながらなかった。賭けは もどってきた。');});}return;}
   if(m.t==='acc'){if(!pvpPending||pvpPending.bid!==m.bid||BT)return;
     closeModal();const mine=partyUnits(),theirs=m.party.map((d,i)=>mkUnit(d,1,i));
     bsend({t:'start',to:m.from,bid:m.bid,host:mine.map(unitData),guest:m.party});
@@ -1031,11 +1034,11 @@ function onNet(m){if(!m||m.from===ME||!P)return;
 }
 if(bc)bc.onmessage=e=>onNet(e.data);
 function beginBattleGuest(host,guest,m){
-  BT=null;
+  BT=null;closeModal();
   // 自分（guest）は side1。表示は自分を下側に
-  BT={kind:'pvp',sides:[host,guest],my:1,cmds:[],ci:0,role:'guest',peer:m.from,bid:m.bid,turnNo:0,pcBy:{}};
-  BT.bg=AREAS[D.area].pal;BT.bgKey=D.area;show('sBat');$('bMsg').innerHTML='';$('bMsg').dataset.l='[]';renderBattle();sendPos();
-  logLine('冒険者と ぶつかった！ 対戦だ！');setTimeout(()=>{if(BT)startInput();},700);
+  BT={kind:'pvp',sides:[host,guest],my:1,cmds:[],ci:0,role:'guest',peer:m.from,bid:m.bid,turnNo:0,pcBy:{},arena:m.arena?1:0};
+  BT.bg=D?AREAS[D.area].pal:AREAS.grass.pal;BT.bgKey=BT.arena?'arena':D?D.area:'grass';show('sBat');$('bMsg').innerHTML='';$('bMsg').dataset.l='[]';renderBattle();sendPos();
+  logLine(BT.arena?'闘技場の 戦いが はじまった！':'冒険者と ぶつかった！ 対戦だ！');setTimeout(()=>{if(BT)startInput();},700);
 }
 let pvT=null;
 function startPvpTimer(){stopPvpTimer();BT.deadline=Date.now()+30000;pvT=setInterval(()=>{if(!BT||BT.kind!=='pvp'){stopPvpTimer();return;}
@@ -1047,7 +1050,9 @@ function stopPvpTimer(){clearInterval(pvT);}
 function pvpSubmit(cmds){
   BT.phase='wait';$('bCmd').innerHTML='<div id="pvWait" class="sub" style="font-size:19px">相手を待っています……</div>';
   if(BT.role==='host'){BT.mc=cmds;tryResolvePvp();}
-  else{bsend({t:'cmd',to:BT.peer,bid:BT.bid,cmds,turn:BT.turnNo});BT.lostT=setTimeout(()=>{if(BT&&BT.kind==='pvp'){stopPvpTimer();BT=null;pvpPending=null;show('sDun');renderDun();$('dMsg').innerHTML='通信が切れた。対戦は なかったことになった。';}},45000);}
+  else{bsend({t:'cmd',to:BT.peer,bid:BT.bid,cmds,turn:BT.turnNo});BT.lostT=setTimeout(()=>{if(BT&&BT.kind==='pvp'){stopPvpTimer();const ar=BT.arena;BT=null;pvpPending=null;
+    if(ar){arEnd('void',()=>{show('sTown');renderTown('通信が切れた。闘技場の 戦いは なかったことになった。（賭けは もどる）');});return;}
+    show('sDun');renderDun();$('dMsg').innerHTML='通信が切れた。対戦は なかったことになった。';}},BT.arena?75000:45000);}
 }
 function tryResolvePvp(){
   if(!BT||!BT.mc||!BT.pcBy[BT.turnNo])return;stopPvpTimer();const pc=BT.pcBy[BT.turnNo];delete BT.pcBy[BT.turnNo];
@@ -1060,6 +1065,7 @@ function pvpAfter(m){
   if(!BT)return;
   if(!m.over){startInput();return;}
   const iAmHost=BT.role==='host';const win=(m.over==='host'&&iAmHost)||(m.over==='guest'&&!iAmHost);
+  if(BT.arena){arenaAfter(m,win);return;}
   writeBack();pvpPending=null;
   if(m.over==='draw'){save();showResult(['<span class="kod">相打ちだ……！</span>','2人とも 町へもどされる。（メダルは動かない）'],['町へもどる',"leaveBattle();goTown('冒険者と相打ちになり 町へもどされた。')"]);return;}
   if(win){pvpReport('win',d=>{const got=MODE==='pad'?(d.got||0):(iAmHost?m.guestBag:m.hostBag);if(MODE!=='pad')P.bag+=got;save();
@@ -1071,6 +1077,102 @@ function pvpAfter(m){
 function pvpReport(res,cb){if(MODE!=='pad'){cb({});return;}
   $('bCmd').innerHTML='<div class="sub" style="font-size:18px">……</div>';
   nreq('g:bag',{k:'pvp',bid:BT.bid,res,foe:BT.peer}).then(r=>{if(BT)cb(r.d||{});});}
+
+// ===================== 闘技場（友達と対戦・賭け） =====================
+// 部屋を作る人（a）が戦いの計算をし、入る人（b）は今までのプレイヤー戦と同じしくみで参加する。
+// 賭けは先生のPCが預かり（pad）、勝った人が2人分をもらう。引き分け・通信切れは返す。
+const AR_BETS=[0,50,100,300,500],AR_RULE={as:'そのまま',lv50:'レベルそろえ（全員 Lv50）'};
+let ARS=null,ARU={rule:'as',bet:0},arPeekCb=null;
+function arenaParty(rule){return partyMons().map(m=>{const lv=rule==='lv50'?50:m.lv;return {sp:m.sp,lv,uid:m.uid,plus:m.plus,inh:m.inh};});}
+function openArena(){
+  if(MODE==='pad'&&!NLIVE)return;
+  const b=(on,txt,js,dis)=>`<button class="btn${on?' sel':''}" style="font-size:17px;padding:8px 14px" ${dis?'disabled':''} onclick="${js}">${txt}</button>`;
+  modal(`<h2>${ic('crown',30)} 闘技場　<span class="gold" style="font-size:20px">持ちこみ ${P.med.toLocaleString()}枚</span></h2>
+   <div class="sub" style="font-size:16px;line-height:1.6;margin-bottom:10px">友達と パーティ3体ずつで 対戦。HPとMPは 満タンで 始まり、戦いのあとも 仲間の HPは へらない。1ターン30秒（間に合わないと おまかせ）。</div>
+   <div style="display:grid;grid-template-columns:1fr 1fr;gap:14px">
+    <div class="win" style="padding:12px 14px"><div style="font-size:21px;margin-bottom:8px">部屋を作る</div>
+     <div class="sub" style="font-size:15px">ルール</div><div class="row" style="gap:6px;margin:4px 0 10px">${b(ARU.rule==='as','そのまま',"ARU.rule='as';openArena()")}${b(ARU.rule==='lv50','レベルそろえ',"ARU.rule='lv50';openArena()")}</div>
+     <div class="sub" style="font-size:15px">賭けるメダル（相手も同じ枚数）</div><div class="row" style="gap:6px;margin:4px 0 12px;flex-wrap:wrap">${AR_BETS.map(n=>b(ARU.bet===n,n+'枚',`ARU.bet=${n};openArena()`,n>P.med)).join('')}</div>
+     <button class="btn" style="width:100%;text-align:center;font-size:20px" onclick="arMake()">部屋を作る</button></div>
+    <div class="win" style="padding:12px 14px"><div style="font-size:21px;margin-bottom:8px">番号で入る</div>
+     <div class="sub" style="font-size:15px">友達の 部屋番号（4けた）</div>
+     <input id="arCode" type="tel" inputmode="numeric" maxlength="4" style="font:inherit;font-size:34px;width:150px;letter-spacing:8px;padding:4px 10px;margin:6px 0 12px;background:#111;color:#fff;border:2px solid #aab8d8;border-radius:8px">
+     <div class="red" id="arErr" style="font-size:16px;min-height:22px"></div>
+     <button class="btn" style="width:100%;text-align:center;font-size:20px" onclick="arPeek()">さがす</button></div>
+   </div>
+   <div style="margin-top:14px"><button class="btn" onclick="closeModal();renderTown()">とじる</button></div>`);
+}
+// ---- 部屋を作る ----
+async function arMake(){
+  const rule=ARU.rule,bet=ARU.bet;if(bet>P.med){toast('メダルがたりない');return;}
+  let code;
+  if(MODE==='pad'){const r=await nreq('g:arena',{op:'make',rule,bet});if(!r.ok){toast(r.msg,2600);return;}code=r.d.code;}
+  else{P.med-=bet;save();code=String(1000+Math.floor(R()*9000));}
+  ARS={code,rule,bet,role:'a'};arWaitView();renderTown();
+}
+function arWaitView(){
+  modal(`<h2>${ic('crown',30)} 闘技場の部屋</h2><div style="text-align:center;padding:8px 0">
+   <div class="sub" style="font-size:18px">部屋番号を 相手に つたえよう</div>
+   <div class="gold" style="font-size:90px;letter-spacing:18px;line-height:1.2">${ARS.code}</div>
+   <div style="font-size:20px">ルール：${AR_RULE[ARS.rule]}　／　賭け：${ARS.bet}枚</div>
+   <div class="sub" style="font-size:18px;margin-top:10px">相手を 待っています……</div></div>
+   <div class="row" style="margin-top:12px"><button class="btn" id="arCancel" onclick="arCancel()">部屋を やめる（賭けを もどす）</button></div>`);
+}
+async function arCancel(){
+  if(!ARS||ARS.role!=='a')return;$('arCancel').disabled=true;
+  if(MODE==='pad'){const r=await nreq('g:arena',{op:'cancel',code:ARS.code});if(!r.ok){toast(r.msg,2600);if($('arCancel'))$('arCancel').disabled=false;return;}}
+  else{P.med+=ARS.bet;save();}
+  ARS=null;closeModal();renderTown('部屋を やめた。');
+}
+// ---- 番号で入る ----
+async function arPeek(){
+  const code=($('arCode').value||'').replace(/\D/g,'');if(code.length!==4){$('arErr').textContent='4けたの 番号を 入れてください';return;}
+  $('arErr').textContent='さがしています……';
+  let info;
+  if(MODE==='pad'){const r=await nreq('g:arena',{op:'peek',code});if(!r.ok){if($('arErr'))$('arErr').textContent=r.msg;return;}info=r.d;}
+  else{info=await new Promise(ok=>{arPeekCb=ok;bsend({t:'apeek',code});setTimeout(()=>{if(arPeekCb===ok){arPeekCb=null;ok(null);}},1500);});
+    if(!info){if($('arErr'))$('arErr').textContent='その番号の部屋は ありません';return;}}
+  modal(`<h2>${ic('crown',30)} 部屋 ${code}</h2><div style="font-size:21px;line-height:1.8">ルール：${AR_RULE[info.rule]}<br>賭け：<span class="gold">${info.bet}枚</span>（勝つと ${info.bet*2}枚 もらえる）</div>
+   <div class="red" id="arErr" style="font-size:16px;min-height:22px"></div>
+   <div class="row" style="margin-top:12px"><button class="btn" id="arJoin" ${info.bet>P.med?'disabled':''} onclick="arJoin('${code}')">入って 対戦する${info.bet?'（'+info.bet+'枚）':''}</button><button class="btn" onclick="openArena()">もどる</button></div>`);
+  ARS={code,rule:info.rule,bet:info.bet,role:'peek',foe:info.from||null};
+}
+async function arJoin(code){
+  if(!ARS||ARS.code!==code)return;$('arJoin').disabled=true;
+  if(MODE==='pad'){const r=await nreq('g:arena',{op:'join',code});if(!r.ok){if($('arErr'))$('arErr').textContent=r.msg;if($('arJoin'))$('arJoin').disabled=false;return;}
+    ARS={code,rule:r.d.rule,bet:r.d.bet,role:'b',foe:r.d.foe};}
+  else{if(ARS.bet>P.med)return;P.med-=ARS.bet;save();ARS.role='b';}
+  const bid='ar'+code+'_'+Date.now().toString(36);
+  pvpPending={to:ARS.foe,bid,guest:true};
+  modal(`<h2>${ic('crown',30)} 部屋 ${code}</h2><div style="font-size:21px">対戦の じゅんび中……</div>`);
+  bsend({t:'ajoin',to:ARS.foe,bid,code,party:arenaParty(ARS.rule)});
+  // 相手から始まりの合図が来なければ、賭けを返して終わる
+  setTimeout(()=>{if(ARS&&ARS.role==='b'&&ARS.code===code&&!BT){pvpPending=null;arEnd('void',()=>{closeModal();renderTown('相手と つながらなかった。賭けは もどってきた。');});}},10000);
+}
+// 部屋を作った人：相手が入ってきた
+function arOnJoin(m){
+  if(!ARS||ARS.role!=='a'||ARS.code!==m.code||BT){bsend({t:'deny',to:m.from,bid:m.bid});return;}
+  closeModal();ARS.role='host';ARS.foe=m.from;
+  const mine=arenaParty(ARS.rule).map((d,i)=>mkUnit(d,0,i)),theirs=(m.party||[]).slice(0,3).map((d,i)=>mkUnit({sp:d.sp,lv:ARS.rule==='lv50'?50:clamp(d.lv|0,1,99),uid:d.uid,plus:d.plus,inh:d.inh},1,i));
+  bsend({t:'start',to:m.from,bid:m.bid,host:mine.map(unitData),guest:theirs.map(unitData),arena:1});
+  beginBattle('pvp',mine,theirs,'闘技場の 戦いが はじまった！',{role:'host',peer:m.from,bid:m.bid,arena:1,pc:null,mc:null});
+}
+// 終わったとき（res：win・lose・draw・void）
+function arEnd(res,cb){
+  const a=ARS;if(!a){cb({got:0});return;}
+  if(MODE==='pad'){nreq('g:arena',{op:'end',code:a.code,res}).then(r=>{ARS=null;cb(r.d||{got:0});});return;}
+  const got=res==='win'?a.bet*2:(res==='draw'||res==='void')?a.bet:0;P.med+=got;save();ARS=null;cb({got});
+}
+function arenaAfter(m,win){
+  pvpPending=null;const res=m.over==='draw'?'draw':win?'win':'lose',bet=ARS?ARS.bet:0;
+  $('bCmd').innerHTML='<div class="sub" style="font-size:18px">……</div>';
+  arEnd(res,d=>{if(!BT)return;const lines=[];
+    if(res==='draw'){lines.push('<span class="kod">相打ちだ……！ 引き分け。</span>');if(bet)lines.push('賭けた '+bet+'枚は もどってきた。');}
+    else if(res==='win'){lines.push('<span class="ko">闘技場の 戦いに 勝った！</span>');if(bet)lines.push('賭けの メダル '+ic('medal',22)+' <span class="gold">'+(d.got||bet*2)+'枚</span>を もらった！');}
+    else{lines.push('<span class="kod">闘技場の 戦いに 負けた……</span>');if(bet)lines.push('賭けた <span class="red">'+bet+'枚</span>は 相手のものに なった。');}
+    lines.push('（仲間の HPは へっていない）');
+    showResult(lines,['町へもどる',"leaveBattle();goTown('闘技場から もどってきた。')"]);});
+}
 
 // ===================== iPad（pad） =====================
 async function padMain(){
@@ -1173,10 +1275,45 @@ function hostOp(sid,r){return hlock(async()=>{
         lr.bag=0;lr.run=null;wr.bag+=amt;HPVP[bid]={w,l,amt};await hput(l);await hput(w);hfeed(`${hname(w)} が ${hname(l)} との対戦に 勝った（袋の ${amt}枚が 移った）`);}
       const x=HPVP[bid];return {ok:true,d:{bag:rec.bag,got:x.w===sid?x.amt:0,lost:x.l===sid?x.amt:0}};}
     return bagErr('その操作はできません');}
+  if(t==='g:arena')return await hostArena(sid,r,rec,nm);
   return {ok:false,msg:'その操作はできません'};
 });}
+// ---- 闘技場：部屋と賭けの預かり ----
+const HAR={};
+async function harPut(c){const x=HAR[c];if(!x||x.st==='done'||x.st==='cancel'){await HOST.be.remove(HOST.S+'/mr/ar/'+c);return;}await HOST.be.set(HOST.S+'/mr/ar/'+c,{j:JSON.stringify(x)});}
+// 賭けをもどす・払う（ゲームに入っていれば持ちこみへ、もう出ていれば貯金へ）
+async function hpayTo(sid,amt,why){if(!(amt>0))return;
+  try{await HOST.change(sid,amt);}catch(e){await HOST.accTx(sid,(a,log)=>{a.b=(a.b||0)+amt;log(GNAME+'：'+why,amt);return a;});}}
+const seatA=sid=>{const a=HOST.acc()[sid];return a&&a.seat&&a.seat.g===GID?(a.seat.a||0):undefined;};
+async function harRefund(x,why){if(x.st!=='wait'&&x.st!=='play')return;const st=x.st;x.st='cancel';await hpayTo(x.a,x.bet,why);if(st==='play'&&x.b)await hpayTo(x.b,x.bet,why);await harPut(x.code);}
+async function hostArena(sid,r,rec,nm){
+  const op=r.op,code=String(r.code||'').replace(/\D/g,'').slice(0,4),x=HAR[code];
+  if(op==='make'){const rule=r.rule==='lv50'?'lv50':'as',bet=Math.floor(+r.bet||0);
+    if(!AR_BETS.includes(bet))return {ok:false,msg:'賭けの枚数が ちがいます'};
+    if(Object.values(HAR).some(y=>(y.st==='wait'||y.st==='play')&&(y.a===sid||y.b===sid)))return {ok:false,msg:'もう 闘技場の部屋に 入っています'};
+    let c;for(let i=0;i<200;i++){c=String(1000+Math.floor(Math.random()*9000));if(!HAR[c]||HAR[c].st==='done'||HAR[c].st==='cancel')break;}
+    const d={code:c};if(bet)d.a=await HOST.change(sid,-bet);
+    HAR[c]={code:c,a:sid,ame:rec.me,rule,bet,st:'wait',t:Date.now()};await harPut(c);
+    hfeed(`${nm} が 闘技場の部屋 ${c} を作った（${AR_RULE[rule].replace(/（.*）/,'')}・賭け ${bet}枚）`);return {ok:true,d};}
+  if(op==='peek'||op==='join'){
+    if(!x||x.st!=='wait')return {ok:false,msg:x&&x.st==='play'?'その部屋は もう 対戦中です':'その番号の部屋は ありません'};
+    if(x.a===sid)return {ok:false,msg:'自分の部屋には 入れません'};
+    if(op==='peek')return {ok:true,d:{rule:x.rule,bet:x.bet}};
+    if(Object.values(HAR).some(y=>(y.st==='wait'||y.st==='play')&&(y.a===sid||y.b===sid)))return {ok:false,msg:'もう 闘技場の部屋に 入っています'};
+    const d={rule:x.rule,bet:x.bet,foe:x.ame};if(x.bet)d.a=await HOST.change(sid,-x.bet);
+    x.b=sid;x.bme=rec.me;x.st='play';x.t=Date.now();await harPut(code);hfeed(`${nm} が 闘技場の部屋 ${code} に入った（${hname(x.a)} と対戦）`);return {ok:true,d};}
+  if(op==='cancel'){if(!x||x.a!==sid||x.st!=='wait')return {ok:false,msg:x&&x.st==='play'?'もう 相手が 入りました':'部屋が ありません'};
+    await harRefund(x,'闘技場の賭けをもどす');hfeed(`${nm} が 闘技場の部屋 ${code} を やめた`);const d={};const a=seatA(sid);if(a!=null)d.a=a;return {ok:true,d};}
+  if(op==='end'){if(!x||(x.a!==sid&&x.b!==sid))return {ok:false,msg:'部屋が ありません',d:{got:0}};
+    if(x.st==='play'||(x.st==='wait'&&r.res==='void')){const res=r.res;
+      if(res==='win'||res==='lose'){const w=res==='win'?sid:(sid===x.a?x.b:x.a);x.st='done';x.w=w;if(x.bet)await hpayTo(w,x.bet*2,'闘技場の賭けの勝ち');
+        await harPut(code);hfeed(`闘技場：${hname(w)} が ${hname(w===x.a?x.b:x.a)} に勝った（賭け ${x.bet}枚 → ${x.bet*2}枚）`);}
+      else{await harRefund(x,'闘技場の賭けをもどす');x.st='done';x.w=null;x.draw=1;hfeed(`闘技場の部屋 ${code}：${res==='draw'?'引き分け':'通信が切れた'}（賭けは もどした）`);}}
+    const got=x.w===sid?x.bet*2:x.draw||x.st==='cancel'?x.bet:0,d={got};const a=seatA(sid);if(a!=null)d.a=a;return {ok:true,d};}
+  return {ok:false,msg:'その操作はできません'};
+}
 // やめる・停止の前に、袋のメダルを持ちこみにもどす
-function hostFlush(sid){return hlock(async()=>{const rec=await hrec(sid);if(rec.bag>0){await HOST.change(sid,rec.bag);hfeed(`${hname(sid)} の袋の ${rec.bag}枚を 持ちこみに もどした`);rec.bag=0;}if(rec.run){rec.run=null;}await hput(sid);});}
+function hostFlush(sid){return hlock(async()=>{for(const x of Object.values(HAR))if((x.a===sid||x.b===sid))await harRefund(x,'闘技場の賭けをもどす');const rec=await hrec(sid);if(rec.bag>0){await HOST.change(sid,rec.bag);hfeed(`${hname(sid)} の袋の ${rec.bag}枚を 持ちこみに もどした`);rec.bag=0;}if(rec.run){rec.run=null;}await hput(sid);});}
 async function hostMain(){
   document.body.classList.add('hostmode');$('stage').style.display='none';
   const app=document.createElement('div');app.id='hostApp';document.body.appendChild(app);
@@ -1188,13 +1325,16 @@ async function hostMain(){
     <span class="chip" id="hConn">稼働中</span><button class="hb" id="hStop">停止する（全員を精算）</button></div>
     <div class="hbox"><p class="note" style="margin:0">このタブを開いている間、iPadのゲーム一覧に「${GNAME}」が出ます。モンスターを育てるRPGです。宿屋・道具・タマゴ・配合・入場料・スカウトで 持ちこみのメダルを使い、ダンジョンの宝箱とボスのメダルは「冒険の袋」に入ります。町に帰ると袋のメダルが持ちこみに入り、全滅やプレイヤー戦の負けで袋は空になります。モンスターや道具は このPCのデータに保存され、次の日も続きから遊べます。<br>今日のダンジョンの形（種）：${esc(SEED)}</p></div>
     <div class="hbox"><h2 style="margin:0 0 8px;font-size:20px">遊んでいる人</h2><table><thead><tr><th>名前</th><th>学籍番号</th><th>持ちこみ</th><th>冒険の袋</th><th>いる場所</th></tr></thead><tbody id="hList"></tbody></table></div>
+    <div class="hbox"><h2 style="margin:0 0 8px;font-size:20px">闘技場の部屋</h2><ul id="hArena"></ul></div>
     <div class="hbox"><h2 style="margin:0 0 8px;font-size:20px">できごと</h2><ul id="hFeed"></ul></div>`;
+  hlock(async()=>{const v=(await HOST.be.get(HOST.S+'/mr/ar'))||{};for(const c in v){const x=pj(v[c]&&v[c].j);if(!x)continue;HAR[c]=x;try{await harRefund(x,'闘技場の賭けをもどす（先生のPCの開き直し）');}catch(e){console.warn(e);}}});
   HOST.onAcc(hostRender);
   HOST.onConn(ok=>{const c=$('hConn');if(!c)return;c.classList.toggle('off',!ok);c.textContent=ok?'稼働中':'通信が切れています';});
   HOST.be.on(HOST.P+'/mr/pos',v=>{HPOS=v||{};hostRender();});
   $('hStop').onclick=()=>{const n=HOST.seated().length;
     modalHost(`停止しますか？<br>遊んでいる ${n}人の 持ちこみと冒険の袋のメダルを、全員 貯金にもどします。`,async()=>{
       $('hStop').disabled=true;for(const sid of HOST.seated()){try{await hostFlush(sid);}catch(e){console.warn(e);}}
+      for(const x of Object.values(HAR)){try{await hlock(()=>harRefund(x,'闘技場の賭けをもどす（停止）'));}catch(e){console.warn(e);}}
       await HOST.stop();HOST=null;app.innerHTML=`<div class="hbox"><h1>停止しました</h1><p class="note">${n}人を精算しました。このタブは閉じてかまいません。</p></div>`;});};
   addEventListener('beforeunload',e=>{if(HOST&&HOST.seated().length){e.preventDefault();e.returnValue='';}});
   hostRender();
@@ -1207,6 +1347,7 @@ function hostRender(){
   const where=sid=>{const rec=HREC[sid];if(!rec||!rec.me)return '—';const e=HPOS[rec.me];const m=e&&pj(e.j);if(!m||!m.t)return '—';
     return m.area&&AREAS[m.area]?`${AREAS[m.area].n} ${m.floor}階${m.busy?'（戦い中）':''}`:'町';};
   $('hList').innerHTML=list.map(s=>`<tr><td>${esc(acc[s].n)}</td><td>${esc(s)}</td><td>${(acc[s].seat.a||0).toLocaleString()}枚</td><td>${HREC[s]?HREC[s].bag.toLocaleString()+'枚':'—'}</td><td>${where(s)}</td></tr>`).join('')||'<tr><td colspan="5" class="note">まだ誰もいません</td></tr>';
+  $('hArena').innerHTML=Object.values(HAR).filter(x=>x.st==='wait'||x.st==='play').map(x=>`<li>部屋 ${x.code}　${esc(hname(x.a))}${x.b?' 対 '+esc(hname(x.b)):''}　<span class="note">${x.st==='wait'?'相手を待っている':'対戦中'}・${x.rule==='lv50'?'レベルそろえ':'そのまま'}・賭け ${x.bet}枚</span></li>`).join('')||'<li class="note">いまは ありません</li>';
   $('hFeed').innerHTML=HFEED.map(f=>`<li><span class="note" style="font-size:14px">${new Date(f.at).toLocaleTimeString('ja-JP',{hour:'2-digit',minute:'2-digit'})}</span>　${esc(f.t)}</li>`).join('')||'<li class="note">まだありません</li>';
 }
 
