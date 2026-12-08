@@ -8,6 +8,9 @@
 <script src="mg-core.js"></script>
 <style>
 *{box-sizing:border-box}
+/* ドット絵：拡大してもぼやけない */
+img,.ranch,.vcen,.field,.proj{image-rendering:crisp-edges;image-rendering:pixelated}
+.bar,.bar>div{border-radius:0}
 html,body{margin:0;background:#000;color:#fff;font-family:'DotGothic16',sans-serif}
 button{font-family:inherit;color:#fff;background:#000;border:3px solid #fff;border-radius:8px;padding:8px 14px;font-size:16px;cursor:pointer}
 button:disabled{opacity:.35;cursor:default}
@@ -43,7 +46,7 @@ input,select{font-family:inherit;font-size:15px;background:#000;color:#fff;borde
 .num{position:absolute;left:50%;top:10%;transform:translateX(-50%);font-size:30px;font-weight:bold;text-shadow:0 0 4px #000,0 0 2px #000;animation:num 1s forwards;pointer-events:none}
 @keyframes num{0%{opacity:0;transform:translate(-50%,10px)}20%{opacity:1}100%{opacity:0;transform:translate(-50%,-30px)}}
 .flash{animation:flash .35s}
-.ranch{min-height:calc(100vh - 48px);background:linear-gradient(rgba(0,0,0,.25),rgba(0,0,0,.45)),url(mb-assets/bg/bg_ranch.webp) center/cover fixed}
+.ranch{min-height:calc(100vh - 48px);background:linear-gradient(rgba(0,0,0,.25),rgba(0,0,0,.45)),url(mb-assets/bg_px/bg_ranch.webp) center/cover fixed}
 .ranch .w{background:rgba(0,0,0,.68)}
 .ranch .pad>.row:first-child{background:rgba(0,0,0,.7);border-radius:8px;padding:6px 10px}
 .actbtn{display:flex;align-items:center;gap:10px;text-align:left;padding:8px 10px;min-height:76px}
@@ -83,7 +86,7 @@ input,select{font-family:inherit;font-size:15px;background:#000;color:#fff;borde
 .vbar.m .bar{height:9px}
 .vbar span{width:72px;text-align:right}
 .vbar.m span{font-size:14px;color:#bbb}
-.vcen{border:3px solid #fff;border-radius:12px;background:#111 url(mb-assets/bg/bg_arena.webp) center/cover;display:flex;align-items:center;justify-content:center;padding:8px;min-height:380px}
+.vcen{border:3px solid #fff;border-radius:12px;background:#111 url(mb-assets/bg_px/bg_arena.webp) center/cover;display:flex;align-items:center;justify-content:center;padding:8px;min-height:380px}
 .vcard{position:relative;background:rgba(0,0,0,.8);border:2px solid #fff;border-radius:10px;padding:10px 8px;width:100%;max-width:236px;display:flex;flex-direction:column;align-items:center;gap:3px;text-align:center}
 .vcard .big{position:relative;width:110px;height:100px;display:flex;align-items:center;justify-content:center}
 .vcard .big img{width:104px;height:96px;object-fit:contain}
@@ -169,7 +172,7 @@ const NAMES=[null,
 ['ハヤヒナ','ナガレボシハヤブサ','スイセイハヤブサ'],['コガラス','カゲガラス','カゲニンジャガラス'],['コウマ','カゼノハクバ','ツバサノハクバ'],['トケイノセイ','トケイマジン','トキアヤツリ'],['コクジラ','セイザクジラ','ヨゾラクジラ'],['テカガミ','カガミマジン','カガミノジョオウ'],
 ['ニジヒナ','ニジドリ','ニジホウオウ'],['コジカ','サクラジカ','サクラシュゴジュウ'],['ヒカリドラコ','ヒカリリュウ','ソウセイリュウ']];
 function typeOf(sp){ if(sp<=35) return Math.floor((sp-1)/7); return Math.floor((sp-36)/3); }
-function imgOf(sp,st){ return 'mb-assets/mon/mon_'+String(sp).padStart(2,'0')+'_'+(st===3?'3b':st+1)+'.webp'; }
+function imgOf(sp,st){ return 'mb-assets/mon_px/mon_'+String(sp).padStart(2,'0')+'_'+(st===3?'3b':st+1)+'.webp'; }
 // じゅもん・とくぎ（名前はオリジナル）
 // k: phys=とくぎ（こうげき） spell=じゅもん（かしこさ） heal=回復 buff=味方の能力アップ debuff=相手の能力ダウン
 // tg: one=相手1体 all=相手全体 ally=味方1体 allies=味方全員 / sp=すばやさも少し計算に入る / hits=回数 / recoil=反動 / first=先に動く
@@ -434,17 +437,22 @@ function doAction(stu,d){
   if(d.a==='herb') A=Object.assign({},A,{med:herbPrice(stu),p:herbPrice(stu)});
   if(stu.acts<A.act) return {err:'行動回数が足りません'};
   if(stu.medal<A.med) return {err:'メダルが足りません'};
+  if(stu.adv) return {err:'たたかいの とちゅうです'};
   const m=stu.mons[d.m];
   const log=[];
   if(d.a!=='egg' && !m) return {err:'モンスターがいません'};
   if(m && m.evoPick && d.a!=='egg') return {err:'さきに しんかの すがたを えらんでね'};
-  if((d.a==='train_n'||d.a==='train_h'||d.a.startsWith('adv')) && m.inj>0) return {err:'けがをしています。休むと治ります'};
+  if((d.a==='train_n'||d.a==='train_h') && m.inj>0) return {err:'けがをしています。休むと治ります'};
+  if(d.a.startsWith('adv') && !advParty(stu).length) return {err:'みんな けがをしています。休むと治ります'};
   if(d.a==='breed'){
     if(stu.mons.length<2) return {err:'配合には2体いります'};
-    if(stu.mons.some(x=>x.g<BREED_MIN)) return {err:'2体とも、もう少し育ててから（育ち '+BREED_MIN+' 以上）'};
-    if(!breedChoices(stu.mons[0],stu.mons[1]).includes(+d.sp)) return {err:'生まれる モンスターを えらんでね'};
+    const bp=breedPair(stu,d); if(!bp) return {err:'配合する 2体を えらんでね'};
+    const pa=stu.mons[bp[0]], pb=stu.mons[bp[1]];
+    if(pa.evoPick||pb.evoPick) return {err:'さきに しんかの すがたを えらんでね'};
+    if(pa.g<BREED_MIN||pb.g<BREED_MIN) return {err:'2体とも、もう少し育ててから（育ち '+BREED_MIN+' 以上）'};
+    if(!breedChoices(pa,pb).includes(+d.sp)) return {err:'生まれる モンスターを えらんでね'};
   }
-  if(d.a==='egg' && stu.mons.length>=2 && !d.choice) return {need:'eggChoice'};
+  if(d.a==='egg' && stu.mons.length>=MAX_MONS && !d.choice) return {need:'eggChoice'};
   stu.acts-=A.act; stu.medal-=A.med;
   if(d.a==='train_n'||d.a==='train_h'){
     if(!STAT_KEYS.includes(d.stat)) return {err:'能力を えらんでね'};
@@ -465,17 +473,28 @@ function doAction(stu,d){
     if(RNG()<p){ const k=learnRandom(m); m.prac=0; log.push(k?'「'+SKILLS[k].n+'」を おぼえた！':(log.evo?'':'もう おぼえられる技がない')); }
     else { m.prac+=10; if(!log.evo) log.push('うまくいかなかった…（次の成功率 '+Math.round(pracRate(m)*100)+'%）'); }
   } else if(d.a.startsWith('adv')){
-    // 近場＝メダルかせぎ・やくそう、森＝技の書が見つかりやすい、ダンジョン＝大当たりか からっぽ
-    const lv=+d.a[3];
+    // 冒険（12-08）：なかま全員（けが・進化待ちをのぞく）で行く。モンスターに出会ったら たたかう（advStart）
+    // 出会わなかったら前と同じ：近場＝メダルかせぎ・やくそう、森＝技の書が見つかりやすい、ダンジョン＝大当たりか からっぽ
+    const lv=+d.a[3], idx=advParty(stu), ms=idx.map(i=>stu.mons[i]);
+    const f0=ms.map(x=>x.fat);   // 出発前のつかれ（冒険のあとは かならず これより増える）
+    for(const x of ms) x.fat=Math.min(100,x.fat+(lv===1?5:10));
+    if(RNG()<ADV_ENC[lv]){
+      log.push(advStart(stu,lv,idx,f0));
+      if(d.auto){ advAutoAll(stu); log.push(...stu.adv.done.log); if(stu.adv.done.evo) log.evo=true; delete stu.adv; }
+      return {log};
+    }
     const n=lv===1?1:2;
-    for(let i=0;i<n;i++){ const st=pick(STAT_KEYS); const v=lv===1?ri(0,1):ri(1,2); const add=gain(m,st,v); if(add>0) log.push(STAT_JP[st]+'が '+add+' あがった'); }
+    for(const x of ms){ const ups={}; for(let i=0;i<n;i++){ const st=pick(STAT_KEYS); const v=lv===1?ri(0,1):ri(1,2); const add=gain(x,st,v); if(add>0) ups[st]=(ups[st]||0)+add; } const t=Object.keys(ups).map(k=>STAT_JP[k]+'+'+ups[k]).join(' '); if(t) log.push((ms.length>1?monName(x)+'：':'')+t); }
     const r=RNG();
     const medP=[0,0.55,0.3,0.25][lv], bookP=[0,0.05,0.3,0.2][lv], herbP=[0,0.15,0.1,0][lv];
-    if(r<medP){ const g=lv===1?ri(12,30):lv===2?ri(20,45):ri(40,90); stu.medal+=g; log.push('メダルを '+g+'枚 みつけた！'); }
-    else if(r<medP+bookP){ const k=learnRandom(m,lv===3); log.push(k?'技の書をみつけた！「'+SKILLS[k].n+'」を おぼえた！':'技の書をみつけたが、読めなかった'); }
-    else if(r<medP+bookP+herbP){ const f0=m.fat; m.fat=Math.max(0,m.fat-ri(15,30)); log.push('やくそうを みつけて たべた！（つかれ '+f0+' → '+m.fat+'）'); }
+    if(r<medP){ const g=lv===1?ri(12,30):lv===2?ri(20,45):ri(40,90); stu.medal+=g; log.push('モンスターには 出会わなかった。メダルを '+g+'枚 みつけた！'); }
+    else if(r<medP+bookP){ const x=pick(ms); const k=learnRandom(x,lv===3); log.push(k?'技の書をみつけた！ '+monName(x)+'は「'+SKILLS[k].n+'」を おぼえた！':'技の書をみつけたが、読めなかった'); }
+    else if(r<medP+bookP+herbP){ for(const x of ms) x.fat=Math.max(0,x.fat-ri(3,8)); log.push('やくそうを みつけて みんなで たべた！（つかれが 少し へった）'); }
     else log.push(lv===3?'ダンジョンの奥には なにもなかった…':'なにも みつからなかった');
-    m.fat=Math.min(100,m.fat+(lv===1?5:10));
+    advFatFloor(ms,f0);
+    log.push('つかれ：'+ms.map((x,i)=>(ms.length>1?monName(x)+' ':'')+f0[i]+'→'+x.fat).join('　'));
+    for(const x of ms) checkEvo(x,log);
+    return {log};
   } else if(d.a==='rest'){
     m.fat=Math.max(0,m.fat-ri(35,50)); log.push('ゆっくり休んだ（つかれ '+m.fat+'）');
     if(m.inj>0){ m.inj--; log.push(m.inj===0?'けがが 治った！':'けがが 少しよくなった'); }
@@ -485,13 +504,13 @@ function doAction(stu,d){
     stu.hb=(stu.hb|0)+1;
   } else if(d.a==='egg'){
     const sp=ri(1,35); const nm=newMon(sp);
-    if(stu.mons.length>=2){
+    if(stu.mons.length>=MAX_MONS){
       if(d.choice==='discard'){ log.push('タマゴを 手放した'); return {log}; }
-      const i=d.choice==='release0'?0:1; log.push(monName(stu.mons[i])+'を にがした'); stu.mons.splice(i,1);
+      let i=parseInt(String(d.choice).replace('release',''),10); if(!stu.mons[i]) i=0; log.push(monName(stu.mons[i])+'を にがした'); stu.mons.splice(i,1);
     }
     stu.mons.push(nm); log.push('タマゴがかえった！ '+monName(nm)+'が うまれた！'); log.evo=true;
   } else if(d.a==='breed'){
-    const [a,b]=stu.mons; const sp=+d.sp;
+    const bp=breedPair(stu,d), a=stu.mons[bp[0]], b=stu.mons[bp[1]]; const sp=+d.sp;
     const nm=newMon(sp,Math.max(a.gen,b.gen)+1);
     for(const k of STAT_KEYS){ const ga=a.s[k]-baseStats(a.sp)[k], gb=b.s[k]-baseStats(b.sp)[k]; nm.s[k]=Math.min(CAP[k],nm.s[k]+Math.max(0,Math.floor((ga+gb)/5))); }
     const inh=[...new Set([...a.skills,...b.skills])].sort((x,y)=>SKILLS[y].mp-SKILLS[x].mp).slice(0,2);
@@ -499,7 +518,7 @@ function doAction(stu,d){
     normMon(a); normMon(b);
     { const pf=[...new Set([...a.fam,...b.fam])].filter(f=>!nm.fam.includes(f)&&f!=='blast'); if(pf.length){ const f=pick(pf); nm.fam.push(f); log.push('親から「'+FAM[f].n+'」の技を 覚えられる力を ひきついだ！'); } }
     { const pr=RES_KEYS.filter(k=>Math.max(a.res[k],b.res[k])>nm.res[k]&&Math.max(a.res[k],b.res[k])>0); if(pr.length){ const k=pick(pr); nm.res[k]=Math.max(a.res[k],b.res[k]); log.push('親から「'+RES_JP[k]+'に つよい」を ひきついだ！'); } }
-    stu.mons=[nm]; log.push(NAMES[a.sp][a.st]+'と '+NAMES[b.sp][b.st]+'を 配合した！'); log.push(monName(nm)+'が うまれた！（配合 '+nm.gen+'代目）'); log.evo=true;
+    stu.mons=stu.mons.filter((x,i)=>!bp.includes(i)); stu.mons.push(nm); log.push(NAMES[a.sp][a.st]+'と '+NAMES[b.sp][b.st]+'を 配合した！'); log.push(monName(nm)+'が うまれた！（配合 '+nm.gen+'代目）'); log.evo=true;
     return {log};
   }
   if(m) checkEvo(m,log);
@@ -514,7 +533,7 @@ function cpuTrain(stu){
   let guard=40;
   while(stu.acts>0 && guard--){
     if(!stu.mons.length){ stu.mons.push(newMon(ri(1,35))); continue; }
-    const mi=stu.mons.length>1&&RNG()<0.4?1:0; const m=stu.mons[mi];
+    const mi=stu.mons.length>1&&RNG()<0.4?ri(1,stu.mons.length-1):0; const m=stu.mons[mi];
     let a;
     if(m.inj>0||m.fat>=70) a='rest';
     else if(stu.medal>140 && RNG()<0.5) a='train_h';
@@ -522,7 +541,7 @@ function cpuTrain(stu){
     else a=stu.medal>=10?'adv1':'rest';
     const t=m.s; const stat=pick(['hp','atk','def','spd','int','atk','hp']);
     if(m.evoPick){ autoEvoPick(m); continue; }
-    const r=doAction(stu,{m:mi,a,stat});
+    const r=doAction(stu,{m:mi,a,stat,auto:true});
     if(r.err) { if(doAction(stu,{m:mi,a:'rest'}).err) break; }
   }
 }
@@ -599,6 +618,7 @@ function resolveTurn(B){
     const foes=B.sides[1-u.side], mates=B.sides[u.side];
     if(!alive(foes).length) break;
     let c=u._c;
+    if(c.a==='none') continue;
     if(u.sts&&u.sts.par>0&&RNG()<0.5){ ev.push({msg:u.name+'は からだが しびれて うごけない！',actor:u.uid,se:'para'}); continue; }
     if(c.a==='def'){ ev.push({msg:u.name+'は みをまもっている。',actor:u.uid,se:'guard'}); continue; }
     let S=c.a==='skill'?SKILLS[c.k]:null, pre='';
@@ -660,7 +680,87 @@ function battleWinner(B,judge){
   }
   return -1;
 }
-if(typeof module!=='undefined') module.exports={NAMES,SKILLS,ACTIONS,newMon,doAction,cpuTrain,makeUnit,resolveTurn,battleWinner,aiCommand,typeOf,breedSpecies,breedChoices,breedPreview,monName,setRNG:f=>RNG=f};
+// ===== 冒険バトル（12-08）：なかま全員（最大3体）で野生のモンスターと戦う =====
+// コマンドの入力時間はなし（1人で戦うので、決めたらすぐ進む）。勝つと なかま全員の能力が上がる・メダル・ときどき やくそう
+const MAX_MONS=3;
+const ADV_ENC=[0,0.5,0.65,0.8];            // 出会う確率（近場・森・ダンジョン）
+const ADV_N=[null,[1,2],[2,3],[3,5]];       // 相手の数
+const ADV_F=[0,0.6,0.9,1.0];                // 相手の強さ（つれて行ったなかまの平均に対する倍率）。数字は 12-08 のシミュレーションで決めた
+const ADV_E=0.65, ADV_LO=0.38;               // 相手が多いほど1体ずつは弱く（なかまの数÷相手の数 の ADV_E 乗。ADV_LO より下げない）
+const ADV_BOSS=0.1, ADV_BOSS_F=0.85, ADV_BOSS_P=0.6;  // ダンジョンのヌシ（出会ったうちの10%）。なかまが多いほど強く（なかまの数の ADV_BOSS_P 乗）
+const ADV_PLACE=['','近場','森','ダンジョン'];
+function breedPair(stu,d){ const p=Array.isArray(d.p)?d.p.map(x=>x|0):[0,1]; if(p.length!==2||p[0]===p[1]||!stu.mons[p[0]]||!stu.mons[p[1]]) return null; return p; }
+function advParty(stu){ return stu.mons.map((m,i)=>i).filter(i=>!(stu.mons[i].inj>0)&&!stu.mons[i].evoPick); }
+function wildMon(lv,avg,n,pc,boss){
+  const sp=ri(1,50), st=boss?2:lv===1?0:lv===2?(RNG()<0.7?1:0):(RNG()<0.6?1:2);
+  const m=newMon(sp); m.st=st; m.needName=false;
+  const mul=boss?ADV_BOSS_F*Math.pow(pc,ADV_BOSS_P):ADV_F[lv]*Math.max(ADV_LO,Math.min(1.15,Math.pow(pc/n,ADV_E)));
+  for(const k of STAT_KEYS){ const v=avg[k]*mul*(0.9+RNG()*0.2)*(boss&&k==='hp'?2.0:1); m.s[k]=Math.max(Math.round(baseStats(sp)[k]*0.8),Math.round(v)); }
+  const nk=lv===1?0:lv===2?1:boss?3:2; for(let i=0;i<nk;i++) learnRandom(m,lv===3);
+  normSkills(m); return m;
+}
+function advSnap(B){ const o={}; for(const u of B.sides.flat()) o[u.uid]={hp:u.hp,mp:u.mp}; return o; }
+// 冒険のあとの つかれは、出発前より かならず ADV_FAT_MIN 以上 増える（勝っても・やくそうを食べても）
+const ADV_FAT_MIN=5, ADV_FAT_WIN=[0,[3,6],[5,10],[8,12]], ADV_FAT_BOSS=[12,18];
+function advFatFloor(ms,f0){ ms.forEach((m,i)=>{ if(f0&&f0[i]!=null) m.fat=Math.min(100,Math.max(m.fat,f0[i]+ADV_FAT_MIN)); }); }
+function advStart(stu,lv,idx,f0){
+  const ms=idx.map(i=>stu.mons[i]);
+  const avg={}; for(const k of STAT_KEYS) avg[k]=ms.reduce((a,m)=>a+m.s[k],0)/ms.length;
+  const boss=lv===3&&RNG()<ADV_BOSS, n=boss?1:Math.min(ms.length+2,ri(ADV_N[lv][0],ADV_N[lv][1]));   // 1体で行ったときは最大3体まで
+  const ours=ms.map((m,i)=>{ const u=makeUnit(stu,m,0,i,'gangan'); u.uid='a'+i; u.mi=idx[i]; return u; });
+  const foes=[]; for(let i=0;i<n;i++){ const u=makeUnit({id:'w'},wildMon(lv,avg,n,ms.length,boss),1,i,'gangan'); u.uid='e'+i; foes.push(u); }
+  const cnt={}, no={}; foes.forEach(u=>cnt[u.name]=(cnt[u.name]||0)+1);
+  foes.forEach(u=>{ const b=u.name; if(cnt[b]>1){ no[b]=(no[b]||0); u.name=b+'ABCDE'[no[b]++]; } });
+  const B={sides:[ours,foes],turn:1,cmds:{}};
+  const msg=boss?'ダンジョンの ヌシ '+foes[0].name+'が あらわれた！':n===1?foes[0].name+'が あらわれた！':'モンスターの むれが あらわれた！（'+n+'体）';
+  stu.adv={lv,boss,idx,f0:f0||ms.map(m=>m.fat),B,ev:[{msg}],pre:advSnap(B),seq:1,fast:false,done:null};
+  return msg;
+}
+function advTurn(stu,cmds){
+  const A=stu.adv; if(!A||A.done) return;
+  const B=A.B, pre=advSnap(B); B.cmds={};
+  if(cmds) for(const u of alive(B.sides[0])){ const c=cmds[u.uid]; if(c&&(c.a==='atk'||c.a==='def'||(c.a==='skill'&&u.skills.includes(c.k)))) B.cmds[u.uid]=c; }
+  const ev=resolveTurn(B);
+  A.pre=pre; A.ev=ev; A.seq++; A.fast=false; advCheck(stu);
+}
+function advRun(stu){
+  const A=stu.adv; if(!A||A.done) return;
+  const B=A.B, pre=advSnap(B);
+  if(!A.boss && RNG()<0.6){ A.pre=pre; A.ev=[{msg:'うまく にげきれた！'}]; A.seq++; A.fast=false; advEnd(stu,'run'); return; }
+  B.cmds={}; for(const u of alive(B.sides[0])) B.cmds[u.uid]={a:'none'};
+  const ev=resolveTurn(B); ev.unshift({msg:A.boss?'しかし ヌシからは にげられない！':'しかし まわりこまれて しまった！'});
+  A.pre=pre; A.ev=ev; A.seq++; A.fast=false; advCheck(stu);
+}
+function advAutoAll(stu){
+  const A=stu.adv; if(!A||A.done) return;
+  const pre=advSnap(A.B), all=[]; let g=60;
+  while(!A.done&&g--){ advTurn(stu,null); all.push(...A.ev); }
+  if(!A.done) advEnd(stu,'gone');
+  A.pre=pre; A.ev=all; A.fast=true;
+}
+function advCheck(stu){ const B=stu.adv.B, w=battleWinner(B,0); if(w===0) advEnd(stu,'win'); else if(w===1) advEnd(stu,'lose'); else if(B.turn>40) advEnd(stu,'gone'); }
+function advEnd(stu,r){
+  const A=stu.adv, lv=A.lv, log=[], ms=A.idx.map(i=>stu.mons[i]).filter(Boolean);
+  if(r==='win'){
+    log.push(A.boss?'ヌシを たおした！！':'モンスターたちを やっつけた！');
+    const k=A.boss?4:lv, lo=A.boss?2:1, hi=A.boss?4:lv===1?2:3;
+    for(const m of ms){ const ups={}; for(let i=0;i<k;i++){ const st=pick(STAT_KEYS); const add=gain(m,st,ri(lo,hi)); if(add>0) ups[st]=(ups[st]||0)+add; } const t=Object.keys(ups).map(x=>STAT_JP[x]+'+'+ups[x]).join(' '); log.push(monName(m)+'：'+(t||'これ以上 あがらなかった')); }
+    const n=A.B.sides[1].length, g=A.boss?ri(80,120):Math.round(n*[0,8,12,16][lv]*(0.8+RNG()*0.4));
+    stu.medal+=g; log.push('メダルを '+g+'枚 てにいれた！');
+    { const w=A.boss?ADV_FAT_BOSS:ADV_FAT_WIN[lv]; for(const m of ms) m.fat=Math.min(100,m.fat+ri(w[0],w[1])); }
+    if(A.boss||RNG()<0.25){ for(const m of ms) m.fat=Math.max(0,m.fat-ri(5,10)); log.push('やくそうを みつけた！ みんなで たべた（つかれが 少し へった）'); }
+  } else if(r==='lose'){
+    log.push('ぜんめつ してしまった…　なんとか 牧場に にげかえった');
+    for(const m of ms){ m.fat=Math.min(100,m.fat+ri(15,25)); if(RNG()<0.08){ m.inj=2; log.push('！'+monName(m)+'は けがをしてしまった（休むを2回で治る）'); } }
+    log.push('みんな つかれが たまった');
+  } else if(r==='run') log.push('なにも てに いれられなかった');
+  else log.push('モンスターたちは どこかへ さっていった…');
+  advFatFloor(ms,A.f0);
+  log.push('つかれ：'+ms.map((m,i)=>(ms.length>1?monName(m)+' ':'')+A.f0[i]+'→'+m.fat).join('　'));
+  for(const m of ms) checkEvo(m,log);
+  A.done={r,log,evo:!!log.evo};
+}
+if(typeof module!=='undefined') module.exports={advStart,advTurn,advRun,advAutoAll,advParty,MAX_MONS,ADV_ENC,NAMES,SKILLS,ACTIONS,newMon,doAction,cpuTrain,makeUnit,resolveTurn,battleWinner,aiCommand,typeOf,breedSpecies,breedChoices,breedPreview,monName,setRNG:f=>RNG=f};
 </script>
 
 <script>
@@ -678,15 +778,15 @@ const STAT_DESC={
 const STAT_COL={hp:'#3ddc84',mp:'#4da6ff',atk:'#ff6b6b',def:'#d2a36c',spd:'#ffe066',int:'#c49bff'};
 const ACT_STYLE={
  train_n:{c:'#ff9f43',d:'能力が 0〜4 あがる（MPは0〜2）'},train_h:{c:'#ff5e57',d:'能力が 2〜6 あがる（MPは1〜3）'},
- practice:{c:'#b48cff',d:'技を おぼえるかも'},adv1:{c:'#7fe0a0',d:'メダル・やくそうが 見つかるかも'},adv2:{c:'#3fbf6a',d:'技の書が 見つかりやすい'},
- adv3:{c:'#d9a95b',d:'大当たりか、からっぽか'},rest:{c:'#6cb6ff',d:'つかれが へる・けがが治る'},herb:{c:'#5fd3a0',d:'つかれが 少し へる（けがは治らない）'},ticket:{c:'#ffd23f',d:'行動が 1 ふえる'},egg:{c:'#ffe066',d:'新しいモンスター'},breed:{c:'#ff8ad8',d:'2体を合わせて 新しい1体に'}
+ practice:{c:'#b48cff',d:'技を おぼえるかも'},adv1:{c:'#7fe0a0',d:'なかま全員で。弱い モンスターが 出る'},adv2:{c:'#3fbf6a',d:'なかま全員で。モンスターが よく出る'},
+ adv3:{c:'#d9a95b',d:'なかま全員で。強い モンスター・ヌシも'},rest:{c:'#6cb6ff',d:'つかれが へる・けがが治る'},herb:{c:'#5fd3a0',d:'つかれが 少し へる（けがは治らない）'},ticket:{c:'#ffd23f',d:'行動が 1 ふえる'},egg:{c:'#ffe066',d:'新しいモンスター'},breed:{c:'#ff8ad8',d:'2体を合わせて 新しい1体に'}
 };
 const SVG_DUMBBELL='<svg viewBox="0 0 48 48" width="42" height="42" fill="none" stroke="#ffd6a8" stroke-width="4" stroke-linecap="round" aria-hidden="true"><path d="M10 16v16M16 12v24M32 12v24M38 16v16M16 24h16"/></svg>';
 const SVG_FLAME='<svg viewBox="0 0 48 48" width="44" height="44" aria-hidden="true"><path d="M24 4c3 8 12 12 12 24a12 12 0 0 1-24 0c0-7 4-10 6-15 1 4 3 6 5 6-1-6 0-11 1-15z" fill="#ff7a45"/><path d="M24 22c2 4 6 6 6 12a6 6 0 0 1-12 0c0-4 3-6 6-12z" fill="#ffd166"/></svg>';
 const SVG_MOON='<svg viewBox="0 0 48 48" width="40" height="40" aria-hidden="true"><path d="M30 6a18 18 0 1 0 12 30A15 15 0 0 1 30 6z" fill="#cfe6ff"/><circle cx="36" cy="12" r="2" fill="#fff"/><circle cx="42" cy="20" r="1.5" fill="#fff"/></svg>';
 const SVG_TICKET='<svg viewBox="0 0 48 48" width="44" height="44" aria-hidden="true"><path d="M4 14h40v7a4 4 0 0 0 0 8v7H4v-7a4 4 0 0 0 0-8z" fill="#ffd23f" stroke="#a87b00" stroke-width="2"/><path d="M30 15v18" stroke="#a87b00" stroke-width="2" stroke-dasharray="3 3"/><path d="M17 19v10M12 24h10" stroke="#7a4e00" stroke-width="3.5" stroke-linecap="round"/></svg>';
 function actIcon(a){
-  const it=n=>'<img src="mb-assets/items/'+n+'.webp" alt="">', bgt=n=>'<img class="bgthumb" src="mb-assets/bg/'+n+'.webp" alt="">';
+  const it=n=>'<img src="mb-assets/items_px/'+n+'.webp" alt="">', bgt=n=>'<img class="bgthumb" src="mb-assets/bg_px/'+n+'.webp" alt="">';
   return {train_n:SVG_DUMBBELL,train_h:SVG_FLAME,practice:it('it_book'),adv1:bgt('bg_field'),adv2:bgt('bg_forest'),adv3:bgt('bg_dungeon'),rest:SVG_MOON,herb:it('it_herb'),ticket:SVG_TICKET,egg:it('it_egg'),breed:it('it_altar')}[a];
 }
 const Q=new URLSearchParams(location.search);
@@ -746,6 +846,11 @@ function handle(sid,a,d){
     else { const t=r.log.join(' '); se(/おぼえた/.test(t)?'learn':/メダルを/.test(t)?'coin':/あがった/.test(t)?'stat':/休んだ|やくそう/.test(t)?'rest':/行動が 1/.test(t)?'coin':'ng'); }
     save(); sync(); return r.log.join('\n');
   }
+  // 冒険バトル（12-08）
+  if(a==='advcmd' && S.phase==='train' && s.adv && !s.adv.done){ advTurn(s,d&&d.cmds||null); save(); sync(); return; }
+  if(a==='advrun' && S.phase==='train' && s.adv && !s.adv.done){ advRun(s); save(); sync(); return; }
+  if(a==='advauto' && S.phase==='train' && s.adv && !s.adv.done){ advAutoAll(s); save(); sync(); return; }
+  if(a==='advclose' && s.adv && s.adv.done){ const L=s.adv.done.log; s.log=L; if(s.adv.done.evo) playBgmOnce('evolve'); delete s.adv; save(); sync(); return L.join('\n'); }
   if(a==='party' && S.phase==='party'){ const p=partyOf(sid); if(!p||p.locked||!d) return; if(d.m!=null&&s.mons[d.m|0]) p.m=d.m|0; if(d.tac&&TACTICS.some(t=>t[0]===d.tac)) p.tac=d.tac; if(d.ready!=null) p.ready=!!d.ready; sync(); return; }
   if(a==='bet' && S.phase==='party'){
     const P=S.cur; if(P.playing.includes(s.grp)) return;
@@ -795,6 +900,7 @@ function buildMatches(){
   return [{p:[g[0],g[1]],label:'準決勝1'},{p:[g[2],g[3]],label:'準決勝2'}];
 }
 function finishTraining(){
+  for(const s of S.students) if(s.adv){ if(!s.adv.done) advAutoAll(s); delete s.adv; }   // 冒険の途中の人は、のこりを おまかせで最後まで
   for(const s of S.students) for(const m of s.mons) if(m.evoPick) autoEvoPick(m);
   if(!REAL) for(const s of S.students) if(!s.human && !s.absent) cpuTrain(s);
   S.matches=buildMatches(); S.mi=-1; S.stand=[0,1,2,3].map(()=>({w:0,l:0,hp:0}));
@@ -817,7 +923,7 @@ function nextMatch(){
     mem.slice(0,4).forEach((s,i)=>{ party[s.id+'@'+side]={sid:s.id,side,m:0,tac:'gangan',pos:i,ex:borrowed.includes(s.id+'@'+side),ready:!s.human}; });
   }
   // CPUのモンスター選び（強いほう）
-  for(const k in party){ const p=party[k]; const s=stu(p.sid); if(!s.human){ p.m=s.mons.length>1&&s.mons[1].g>s.mons[0].g?1:0; p.tac=TACTICS[Math.floor(Math.random()*3)][0]; } }
+  for(const k in party){ const p=party[k]; const s=stu(p.sid); if(!s.human){ p.m=s.mons.reduce((bi,m,i,a)=>m.g>a[bi].g?i:bi,0); p.tac=TACTICS[Math.floor(Math.random()*3)][0]; } }
   S.cur={party,bets:{},playing:M.p,label:M.label,B:null,mode:S.cfg.mode};
   // CPUの賭け
   if(!REAL) for(const s of S.students){ if(!s.human && !M.p.includes(s.grp) && !s.absent && Math.random()<0.7){ const amt=Math.min(S.cfg.betMax,s.medal,10*(1+Math.floor(Math.random()*4))); if(amt>0){ S.cur.bets[s.id]={side:Math.random()<0.5?0:1,amt}; s.medal-=amt; } } }
@@ -1015,7 +1121,7 @@ function monHtml(u,size,clickable,mine){
   const hp=u.dhp!=null?u.dhp:u.hp; const dead=hp<=0;
   const hit=an&&an.hits.find(h=>h.uid===u.uid);
   let inner='<img src="'+imgOf(u.sp,u.st)+'" style="width:'+size+'px;height:'+Math.round(size*0.85)+'px">';
-  if(hit&&an.fx) inner+='<img class="fx" src="mb-assets/fx/'+an.fx+'.webp" data-k="'+an.id+'">';
+  if(hit&&an.fx) inner+='<img class="fx" src="mb-assets/fx_px/'+an.fx+'.webp" data-k="'+an.id+'">';
   if(hit&&hit.v) inner+='<div class="num" style="color:'+(hit.v>0?'#5ee08a':'#ff5a5a')+'">'+(hit.v>0?'+'+hit.v:-hit.v)+'</div>';
   if(hit&&hit.miss) inner+='<div class="num" style="color:#8ac4ff;font-size:22px">ミス</div>';
   const cls='mon'+(dead?' dead':'')+(an&&an.actor===u.uid?' act':'')+(hit&&hit.v<0?' shake':'')+(hit&&hit.miss?' dodge':'')+(an&&an.dead===u.uid?' blink':'');
@@ -1064,11 +1170,11 @@ function hostSetup(){
   return h;
 }
 function hostTrain(){
-  let h='<div class="proj" style="background:url(mb-assets/bg/bg_ranch.webp) center/cover;min-height:calc(100vh - 48px)"><div class="w" style="padding:10px 16px;margin-bottom:12px;background:rgba(0,0,0,.75)" ><span style="font-size:26px">育成タイム</span>　<span class="muted">iPadで10回まで行動できます（前回欠席の人は15回）</span></div><div class="grid4">';
+  let h='<div class="proj" style="background:url(mb-assets/bg_px/bg_ranch.webp) center/cover;min-height:calc(100vh - 48px)"><div class="w" style="padding:10px 16px;margin-bottom:12px;background:rgba(0,0,0,.75)" ><span style="font-size:26px">育成タイム</span>　<span class="muted">iPadで10回まで行動できます（前回欠席の人は15回）</span></div><div class="grid4">';
   for(let g=0;g<4;g++){
     h+='<div class="w" style="padding:10px;background:rgba(0,0,0,.78)"><div class="'+gcls(g)+'" style="font-size:20px">グループ'+GROUPS[g]+'</div>';
     for(const s of S.students.filter(s=>s.grp===g)){
-      h+='<div class="row" style="justify-content:space-between;margin:4px 0;font-size:14px"><span>'+(s.absent?'<span class="muted">欠席</span>':s.name+(s.human?'':'<span class="tag">'+(REAL?'未接続':'CPU')+'</span>'))+'</span><span class="row" style="gap:3px">'+s.mons.map(m=>'<img class="thumb" style="width:40px;height:34px" src="'+imgOf(m.sp,m.st)+'">').join('')+'<span class="'+(s.acts?'y':'gr')+'">'+(s.absent?'':s.acts?'のこり'+s.acts:'完了')+'</span></span></div>';
+      h+='<div class="row" style="justify-content:space-between;margin:4px 0;font-size:14px"><span>'+(s.absent?'<span class="muted">欠席</span>':s.name+(s.human?'':'<span class="tag">'+(REAL?'未接続':'CPU')+'</span>'))+'</span><span class="row" style="gap:3px">'+s.mons.map(m=>'<img class="thumb" style="width:'+(s.mons.length>2?28:40)+'px;height:'+(s.mons.length>2?26:34)+'px" src="'+imgOf(m.sp,m.st)+'">').join('')+(s.adv&&!s.adv.done?'<span class="tag" style="color:#ff8a8a;border-color:#ff8a8a">たたかい中</span>':'')+'<span class="'+(s.acts?'y':'gr')+'">'+(s.absent?'':s.acts?'のこり'+s.acts:'完了')+'</span></span></div>';
     }
     h+='</div>';
   }
@@ -1108,7 +1214,7 @@ function vRow(u,rev,noNum){
   const casting=an&&an.ph==='cast'&&an.actor===u.uid;
   const cls='vrow'+(rev?' rev':'')+(dead?' dead':'')+(an&&an.actor===u.uid?' act':'')+(casting?' cast':'')+(hit&&(hit.v<0)?' hit hitbox'+(an.cast==='atk'||an.el==='slash'?' wflash':''):hit&&hit.v>0?' healbox':'');
   let img='<div class="vimg'+(hit&&hit.v<0?' shake':'')+(hit&&hit.miss?' dodge':'')+(an&&an.dead===u.uid?' blink':'')+'"><img src="'+imgOf(u.sp,u.st)+'" alt="">';
-  if(hit&&an.fx&&!hit.miss) img+='<img class="fx" src="mb-assets/fx/'+an.fx+'.webp" data-k="'+an.id+'" alt="">';
+  if(hit&&an.fx&&!hit.miss) img+='<img class="fx" src="mb-assets/fx_px/'+an.fx+'.webp" data-k="'+an.id+'" alt="">';
   if(hit&&hit.v) img+='<div class="num'+(hit.v<0&&an.crit?' crit':'')+'" style="color:'+(hit.v>0?'#5ee08a':'#ff5a5a')+'">'+(hit.v>0?'+'+hit.v:hit.v)+'</div>';
   if(hit&&hit.miss) img+='<div class="num" style="color:#8ac4ff;font-size:20px">ミス</div>';
   img+='</div>';
@@ -1138,7 +1244,7 @@ function vCenter(){
     if(hits.length){
       h+='<svg width="36" height="30" viewBox="0 0 40 34" aria-hidden="true"><path d="M20 2v24M8 16l12 14 12-14" fill="none" stroke="#ffe066" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/></svg>';
       const num=x=>x.v?'<div class="num'+(x.v<0&&an.crit?' crit':'')+'" style="color:'+(x.v>0?'#5ee08a':'#ff5a5a')+'">'+(x.v>0?'+'+x.v:x.v)+'</div>':x.miss?'<div class="num" style="color:#8ac4ff;font-size:20px">ミス</div>':'';
-      const fx=an.fx?'<img class="fx" src="mb-assets/fx/'+an.fx+'.webp" data-k="'+an.id+'" alt="">':'';
+      const fx=an.fx?'<img class="fx" src="mb-assets/fx_px/'+an.fx+'.webp" data-k="'+an.id+'" alt="">':'';
       if(hits.length===1){ const o=hits[0]; h+=tag(o.u)+'<div class="big'+(o.x.v<0?' shake':'')+'"><img src="'+imgOf(o.u.sp,o.u.st)+'" alt=""'+(o.u.side===1?' style="transform:scaleX(-1)"':'')+'>'+fx+num(o.x)+'</div><div style="font-size:'+nameFs(o.u.name,18,170)+'px">'+esc(o.u.name)+'</div>'; }
       else { h+=tag(hits[0].u)+'<div class="many">'+hits.map(o=>'<div class="'+(o.x.v<0?'shake':'')+'"><img src="'+imgOf(o.u.sp,o.u.st)+'" alt="">'+num(o.x)+'</div>').join('')+'</div>'+fx.replace('class="fx"','class="fx" style="top:70%"'); }
     }
@@ -1265,9 +1371,18 @@ function evoPanel(s){
 }
 // 配合の確認画面：生まれる候補から選ぶ → だいたいの能力を見て決める
 function breedPanel(s){
-  const [a,b]=s.mons, back='<button class="sm" data-menu="">やめる</button>';
-  if(!a||!b) return '<div class="msg">配合には2体いります</div><div class="row">'+back+'</div>';
-  if(s.mons.some(x=>x.g<BREED_MIN)) return '<div style="font-size:18px">配合は、2体とも 育ち '+BREED_MIN+' 以上に なってから できます</div><div class="muted" style="font-size:13px;margin:4px 0 8px">いま：'+s.mons.map(x=>esc(monName(x))+' 育ち '+x.g).join('　')+'</div><div class="row">'+back+'</div>';
+  const back='<button class="sm" data-menu="">やめる</button>';
+  if(s.mons.length<2) return '<div class="msg">配合には2体いります</div><div class="row">'+back+'</div>';
+  // 3体いるときは、配合する2体をえらぶ（のこりの1体はそのまま）
+  if(!Array.isArray(padUI.bp)||padUI.bp.some(i=>!s.mons[i])) padUI.bp=[0,1];
+  const [a,b]=padUI.bp.map(i=>s.mons[i]);
+  let pickH='';
+  if(s.mons.length>2){
+    const keep=s.mons.findIndex((x,i)=>!padUI.bp.includes(i));
+    pickH='<div style="font-size:16px;margin-bottom:6px">配合する 2体を えらぶ（タップで いれかえ）</div><div class="row" style="gap:8px;margin-bottom:8px">'+s.mons.map((x,i)=>{ const on=padUI.bp.includes(i); return '<button data-bpick="'+i+'" style="display:flex;align-items:center;gap:6px;border-color:'+(on?'#ff8ad8':'#666')+';background:'+(on?'#ff8ad833':'#000')+'"><img src="'+imgOf(x.sp,x.st)+'" style="width:44px;height:38px;object-fit:contain"><span>'+esc(monName(x))+'<br><span style="font-size:12px" class="muted">育ち '+x.g+(on?'・配合する':'・のこす')+'</span></span></button>'; }).join('')+'</div>'
+      +'<div class="muted" style="font-size:13px;margin-bottom:8px">'+esc(monName(s.mons[keep]))+'は そのまま のこります</div>';
+  }
+  if(a.g<BREED_MIN||b.g<BREED_MIN) return pickH+'<div style="font-size:18px">配合は、2体とも 育ち '+BREED_MIN+' 以上に なってから できます</div><div class="muted" style="font-size:13px;margin:4px 0 8px">いま：'+[a,b].map(x=>esc(monName(x))+' 育ち '+x.g).join('　')+'</div><div class="row">'+back+'</div>';
   const cs=breedChoices(a,b); if(!cs.includes(padUI.bsp)) padUI.bsp=cs[0];
   const sp=padUI.bsp, P=breedPreview(a,b,sp);
   const card=x=>{ const on=x===sp; return '<button data-bsp="'+x+'" style="flex:1;min-width:150px;max-width:230px;display:flex;flex-direction:column;align-items:center;gap:4px;padding:10px;border-color:'+(on?'#ffe066':'#ff8ad8')+';background:'+(on?'linear-gradient(160deg,#ffe06633,#000 75%)':'#ff8ad811')+(on?';box-shadow:0 0 0 2px #000,0 0 0 5px #ffe066':'')+'">'
@@ -1279,7 +1394,7 @@ function breedPanel(s){
   const rows=STAT_KEYS.map(k=>'<div style="display:grid;grid-template-columns:62px 1fr 78px 92px;gap:6px;align-items:center;font-size:14px"><span style="color:'+STAT_COL[k]+'">'+STAT_JP[k]+'</span>'+barHtml(P.st[k][1],CAP[k],STAT_COL[k])+'<span>約 '+rng(k)+'</span><span class="muted" style="font-size:12px">（親 '+a.s[k]+'／'+b.s[k]+'）</span></div>').join('');
   const up=RES_KEYS.filter(k=>P.res[k]>0), dn=RES_KEYS.filter(k=>P.res[k]<0);
   const sk=k=>SKILLS[k].n+(SKILLS[k].lv?['','Ⅰ','Ⅱ','Ⅲ'][SKILLS[k].lv]:'');
-  let h='<div style="font-size:19px">配合：どの子を うむ？ <span class="muted" style="font-size:13px">（行動'+ACTIONS.breed.act+'・'+ACTIONS.breed.med+'枚）</span></div>'
+  let h=pickH+'<div style="font-size:19px">配合：どの子を うむ？ <span class="muted" style="font-size:13px">（行動'+ACTIONS.breed.act+'・'+ACTIONS.breed.med+'枚）</span></div>'
    +'<div class="muted" style="font-size:13px;margin:2px 0 8px">'+esc(monName(a))+' ＋ '+esc(monName(b))+' から うまれるのは、この'+cs.length+'しゅるいの どれか。えらべます</div>'
    +'<div class="row" style="align-items:stretch;gap:10px">'+cs.map(card).join('')+'</div>'
    +'<div class="w" style="padding:10px;margin-top:10px;border-color:#ffe066"><div style="font-size:17px;margin-bottom:4px">'+esc(NAMES[sp][0])+'は だいたい こんな感じ <span class="muted" style="font-size:12px">（目安です。少しずつ ずれます）</span></div>'+rows
@@ -1287,7 +1402,7 @@ function breedPanel(s){
    +'<div style="font-size:13px;color:#c9b6ff">おぼえられる：'+P.fam.map(f=>FAM[f].n).join('・')+(P.famC.length?'　＋親から1つ（'+P.famC.map(f=>FAM[f].n).join('・')+(P.famC.length>1?' のどれか':'')+'）':'')+'</div>'
    +'<div style="font-size:13px">'+(up.length?'<span style="color:#7fe0a0">つよい：'+up.map(k=>RES_JP[k]).join('・')+'</span>　':'')+(dn.length?'<span style="color:#ff8a8a">よわい：'+dn.map(k=>RES_JP[k]).join('・')+'</span>　':'')+(P.resC.length?'<span style="color:#7fe0a0">＋親から「つよい」を1つ（'+P.resC.map(k=>RES_JP[k]).join('・')+(P.resC.length>1?' のどれか':'')+'）</span>':'')+'</div>'
    +'<div style="font-size:13px">配合'+P.gen+'代目：育ちは 0 から。のびしろ（育ちの上限）が '+growthCap(a.gen>=b.gen?a:b)+' → '+P.cap+' に ふえる</div></div>'
-   +'<div class="r" style="font-size:14px;margin-top:8px">'+esc(monName(a))+'と '+esc(monName(b))+'は いなくなり、この1体だけに なります。もどせません。</div>'
+   +'<div class="r" style="font-size:14px;margin-top:8px">'+esc(monName(a))+'と '+esc(monName(b))+'は いなくなり、'+(s.mons.length>2?'かわりに この子が なかまに なります':'この1体だけに なります')+'。もどせません。</div>'
    +'<div class="row" style="margin-top:8px"><button data-dobreed="1" style="font-size:19px;border-color:#ff8ad8;background:#ff8ad833">'+esc(NAMES[sp][0])+'を うむ（配合する）</button>'+back+'</div>';
   return h;
 }
@@ -1296,11 +1411,12 @@ function statHelp(){
 }
 function padTrain(s){
   if(padUI.m>=s.mons.length) padUI.m=0;
+  if(s.adv) return advPanel(s);
   const np=namePanel(s); if(np) return np+padMonList(s,false);
   const ep=evoPanel(s); if(ep) return ep+padMonList(s,false);
   let h=padMonList(s,true);
   if(padMsg && padMsg.startsWith('NEED:eggChoice')){
-    h+='<div class="w" style="padding:12px;margin-top:10px"><div style="font-size:18px">モンスターは2体までです。どうする？</div><div class="row" style="margin-top:8px">'+s.mons.map((m,i)=>'<button data-egg="release'+i+'">'+esc(monName(m))+'を にがす</button>').join('')+'<button data-egg="discard">タマゴを 手放す</button></div></div>';
+    h+='<div class="w" style="padding:12px;margin-top:10px"><div style="font-size:18px">モンスターは'+MAX_MONS+'体までです。どうする？</div><div class="row" style="margin-top:8px">'+s.mons.map((m,i)=>'<button data-egg="release'+i+'">'+esc(monName(m))+'を にがす</button>').join('')+'<button data-egg="discard">タマゴを 手放す</button></div></div>';
     return h;
   }
   if(padMsg) h+='<div class="w msg" style="margin-top:10px;font-size:20px">'+esc(padMsg)+'</div>';
@@ -1328,6 +1444,113 @@ function padTrain(s){
     h+='<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:10px">'+btn('train_n',' data-open="1"')+btn('train_h',' data-open="1"')+btn('practice')+btn('adv1')+btn('adv2')+btn('adv3')+btn('rest')+btn('herb')+btn('egg')+(s.mons.length>=2?btn('breed',' data-open="1"'):'')+btn('ticket')+'</div>';
   }
   return h+'</div>';
+}
+
+// ===== 冒険バトルの画面（生徒のiPad。12-08） =====
+// 先生のPCが1ターンを計算 → iPadが出来事を順に見せる（padUI.ap）→ 終わったら なかま1体ずつ コマンドを選ぶ（padUI.ac）→ まとめて送る
+let advTimer=null;
+function advUnits(A){ return A.B.sides.flat(); }
+function advPlay(A){
+  clearTimeout(advTimer);
+  const ap={seq:A.seq,i:0,hp:{},mp:{},dead:{},msg:'',anim:null,playing:true,skip:false};
+  for(const u of advUnits(A)){ const p=A.pre&&A.pre[u.uid]; ap.hp[u.uid]=p?p.hp:u.hp; ap.mp[u.uid]=p?p.mp:u.mp; ap.dead[u.uid]=ap.hp[u.uid]<=0; }
+  padUI.ap=ap; padUI.ac=null;
+  const ev=A.ev||[], max={}; for(const u of advUnits(A)) max[u.uid]=u.maxhp;
+  const fin=()=>{ ap.playing=false; ap.anim=null; for(const u of advUnits(A)){ ap.hp[u.uid]=u.hp; ap.mp[u.uid]=u.mp; ap.dead[u.uid]=u.hp<=0; } render(); };
+  const step=()=>{
+    if(padUI.ap!==ap) return;
+    if(ap.i>=ev.length||ap.skip) return fin();
+    const e=ev[ap.i++]; ap.msg=e.msg; ap.anim={id:Math.random(),actor:e.actor,hits:e.hits||[],fx:e.fx,dead:e.dead};
+    for(const h of (e.hits||[])) if(ap.hp[h.uid]!=null) ap.hp[h.uid]=Math.max(0,Math.min(max[h.uid],ap.hp[h.uid]+h.v));
+    if(e.actor&&e.mpa!=null) ap.mp[e.actor]=e.mpa;
+    if(e.dead) ap.dead[e.dead]=true;
+    render();
+    const dt=A.fast?420:1000;
+    advTimer=setTimeout(step,e.dead?dt*0.7:dt+Math.max(0,(e.hits||[]).length-1)*160);
+  };
+  advTimer=setTimeout(step,30);
+}
+function advMon(u,ap,size,tgt){
+  const hit=ap&&ap.anim&&ap.anim.hits.find(h=>h.uid===u.uid), dead=ap?ap.dead[u.uid]:u.hp<=0;
+  let inner='<img src="'+imgOf(u.sp,u.st)+'" alt="" style="width:'+size+'px;height:'+Math.round(size*0.85)+'px">';
+  if(hit&&ap.anim.fx&&!hit.miss) inner+='<img class="fx" src="mb-assets/fx_px/'+ap.anim.fx+'.webp" data-k="'+ap.anim.id+'" alt="">';
+  if(hit&&hit.v) inner+='<div class="num" style="color:'+(hit.v>0?'#5ee08a':'#ff5a5a')+'">'+(hit.v>0?'+'+hit.v:-hit.v)+'</div>';
+  if(hit&&hit.miss) inner+='<div class="num" style="color:#8ac4ff;font-size:22px">ミス</div>';
+  const cls='mon'+(dead?' dead':'')+(ap&&ap.anim&&ap.anim.actor===u.uid?' act':'')+(hit&&hit.v<0?' shake':'')+(hit&&hit.miss?' dodge':'')+(ap&&ap.anim&&ap.anim.dead===u.uid?' blink':'');
+  const on=tgt&&!dead;
+  return '<div class="'+cls+'"'+(on?' data-atgt="'+u.uid+'" style="cursor:pointer;outline:3px solid #ffe066;border-radius:10px"':'')+'>'+inner+'<span style="font-size:'+nameFs(u.name,15,size+30)+'px;white-space:nowrap;text-shadow:0 0 3px #000">'+esc(u.name)+'</span></div>';
+}
+function advStat(u,ap,cur,tgt){
+  const hp=ap?ap.hp[u.uid]:u.hp, mp=ap?ap.mp[u.uid]:u.mp, dead=hp<=0, low=!dead&&hp/u.maxhp<0.25;
+  const hit=ap&&ap.anim&&ap.anim.hits.find(h=>h.uid===u.uid);
+  const bc=tgt&&!dead?'#ffe066':dead?'#ff5555':low?'#ffb347':cur?'#ffe066':'#fff';
+  return '<div class="w st'+(hit&&hit.v<0?' hitbox':hit&&hit.v>0?' healbox':'')+'"'+(tgt&&!dead?' data-atgt="'+u.uid+'"':'')+' style="position:relative;border-color:'+bc+(cur?';box-shadow:0 0 0 2px #000,0 0 0 6px #ffe066':'')+(tgt&&!dead?';cursor:pointer':'')+'">'
+   +(hit&&hit.miss?'<div class="num" style="top:20%;font-size:20px;color:#8ac4ff">ミス</div>':'')
+   +(hit&&hit.v?'<div class="num" style="top:20%;font-size:26px;color:'+(hit.v>0?'#5ee08a':'#ff5a5a')+'">'+(hit.v>0?'+'+hit.v:hit.v)+'</div>':'')
+   +'<div style="display:flex;align-items:center;gap:4px;color:'+(dead?'#ff5555':low?'#ffb347':'#fff')+'"><img src="'+imgOf(u.sp,u.st)+'" style="width:30px;height:28px;object-fit:contain;flex:none'+(dead?';opacity:.3':'')+'"><span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:'+nameFs(u.name,17,150)+'px">'+esc(u.name)+'</span></div>'
+   +'<div>H '+String(hp).padStart(3,' ')+'</div>'+barHtml(hp,u.maxhp,hpCol(hp,u.maxhp))
+   +'<div>'+(dead?'しに':'M '+String(mp).padStart(3,' '))+'</div>'+barHtml(dead?0:mp,u.maxmp,'#4da6ff')+'</div>';
+}
+function advCur(){ const A=stu(ME).adv, ac=padUI.ac; if(!A||!ac) return null; const us=alive(A.B.sides[0]); return us[ac.k]||null; }
+function advCmd(c){
+  const ac=padUI.ac, u=advCur(); if(!ac||!u) return;
+  ac.cmd=c; ac.sub=null; ac.need=null;
+  if(c==='def') advSet({a:'def'});
+  else if(c==='auto') advSet(null);
+  else if(c==='atk') ac.need='foe';
+  render();
+}
+function advSkill(k){
+  const ac=padUI.ac, u=advCur(); if(!ac||!u) return; const S2=SKILLS[k];
+  if(ac.sub!==k){ ac.sub=k; ac.need=null; render(); return; }   // 1回目は説明だけ
+  if(S2.mp>u.mp) return;
+  if(S2.tg==='one') ac.need='foe'; else if(S2.tg==='ally') ac.need='ally'; else advSet({a:'skill',k});
+  render();
+}
+function advTarget(id){
+  const ac=padUI.ac; if(!ac||!ac.need) return;
+  const A=stu(ME).adv; const t=A.B.sides.flat().find(x=>x.uid===id); if(!t) return;
+  if(ac.need==='foe'&&t.side!==1) return; if(ac.need==='ally'&&t.side!==0) return;
+  advSet(ac.cmd==='atk'?{a:'atk',t:id}:{a:'skill',k:ac.sub,t:id}); render();
+}
+function advSet(c){
+  const ac=padUI.ac, u=advCur(); if(!u) return;
+  if(c) ac.cmds[u.uid]=c; else delete ac.cmds[u.uid];
+  ac.k++; ac.cmd=null; ac.sub=null; ac.need=null;
+  const A=stu(ME).adv;
+  if(ac.k>=alive(A.B.sides[0]).length){ const cmds=ac.cmds; padUI.ac=null; padUI.awaitSeq=A.seq; send('advcmd',{cmds}); }
+  render();
+}
+function advBack(){ const ac=padUI.ac; if(!ac||ac.k<=0) return; ac.k--; ac.cmd=null; ac.sub=null; ac.need=null; render(); }
+function advPanel(s){
+  const A=s.adv, B=A.B;
+  if(!padUI.ap||padUI.ap.seq!==A.seq) advPlay(A);
+  const ap=padUI.ap, playing=ap.playing;
+  const waiting=!playing&&!A.done&&padUI.awaitSeq===A.seq;
+  if(!playing&&!A.done&&!waiting&&!padUI.ac) padUI.ac={k:0,cmds:{},cmd:null,sub:null,need:null};
+  const ac=!playing&&!A.done&&!waiting?padUI.ac:null, cu=ac?advCur():null;
+  const bg=['','bg_field','bg_forest','bg_dungeon'][A.lv], nf=B.sides[1].length;
+  const size=A.boss?230:nf>=5?100:nf>=4?118:nf===3?140:160;
+  let h='<div class="w" style="padding:8px 12px;margin-bottom:8px;font-size:18px;display:flex;justify-content:space-between;align-items:center"><span>ぼうけん（'+ADV_PLACE[A.lv]+'）'+(A.boss?'　<span class="r">ヌシ</span>':'')+'</span><span class="muted" style="font-size:14px">ターン '+B.turn+'</span></div>';
+  h+='<div class="field padfield" style="background-image:url(mb-assets/bg_px/'+bg+'.webp);min-height:300px;justify-content:center"><div class="line" style="flex-wrap:wrap;gap:12px">'+B.sides[1].map(u=>advMon(u,ap,size,ac&&ac.need==='foe')).join('')+'</div></div>';
+  h+='<div style="display:grid;grid-template-columns:repeat('+B.sides[0].length+',minmax(0,1fr));gap:8px;margin-top:8px">'+B.sides[0].map(u=>advStat(u,ap,cu&&cu.uid===u.uid,ac&&ac.need==='ally')).join('')+'</div>';
+  if(playing||waiting) return h+'<div class="w msg" style="margin-top:8px;cursor:pointer" data-askip="1">'+msgHtml(ap.msg||'…')+(playing&&ap.i>1?'\n<span class="muted" style="font-size:13px">タップで とばす</span>':'')+'</div>';
+  if(A.done){
+    const t={win:'しょうり！',lose:'まけてしまった…',run:'にげた',gone:'たたかいは おわった'}[A.done.r];
+    return h+'<div class="w" style="padding:12px;margin-top:8px;border-color:'+(A.done.r==='win'?'#ffe066':'#fff')+'"><div style="font-size:22px;margin-bottom:6px" class="'+(A.done.r==='win'?'y':'')+'">'+t+'</div><div style="font-size:16px;line-height:1.6;white-space:pre-wrap">'+A.done.log.map(esc).join('\n')+'</div><div class="row" style="margin-top:10px"><button data-aclose="1" style="font-size:20px">牧場に もどる</button></div></div>';
+  }
+  if(!cu) return h;
+  let cmd='<div class="w cmd" style="padding:8px;width:220px">'+[['atk','たたかう'],['spell','じゅもん'],['tech','とくぎ'],['def','ぼうぎょ'],['auto','おまかせ']].map(c=>'<button data-acmd="'+c[0]+'" style="color:'+(ac.cmd===c[0]?'#ffe066':'#fff')+'">'+(ac.cmd===c[0]?'▶':'　')+c[1]+'</button>').join('')+'</div>';
+  let sub='';
+  if(ac.cmd==='spell'||ac.cmd==='tech'){
+    const list=cu.skills.filter(k=>ac.cmd==='tech'?SKILLS[k].k==='phys':SKILLS[k].k!=='phys');
+    sub='<div class="w cmd" style="padding:8px;width:270px">'+(list.length?list.map(k=>'<button data-ask="'+k+'" style="display:flex;justify-content:space-between;font-size:19px;color:'+(ac.sub===k?'#ffe066':'#fff')+(SKILLS[k].mp>cu.mp?';opacity:.45':'')+'"><span>'+(ac.sub===k?'▶':'　')+SKILLS[k].n+'</span><span>'+SKILLS[k].mp+'MP</span></button>').join(''):'<div class="muted" style="padding:8px">おぼえていない</div>')+'</div>';
+  }
+  let txt=esc(cu.name)+'は どうする？'+(alive(B.sides[0]).length>1?'　<span class="muted" style="font-size:14px">（'+(ac.k+1)+'/'+alive(B.sides[0]).length+'体目）</span>':'');
+  if(ac.sub){ const S2=SKILLS[ac.sub]; txt='<span class="y">'+esc(S2.n)+'</span>（'+S2.mp+'MP）\n<span style="font-size:16px;line-height:1.45;display:block">'+skillDesc(ac.sub)+'</span>'+(ac.need?'':S2.mp>cu.mp?'<span class="r">MPが たりない！</span>':'<span class="y">▶ もう一度 タップすると けってい</span>'); }
+  if(ac.need) txt=(ac.sub?txt+'\n':'')+'<span class="y">'+(ac.need==='ally'?'だれに？（下の なかまを タップ）':'だれに？（モンスターを タップ）')+'</span>';
+  const side='<div class="w cmd" style="padding:8px;width:210px">'+(ac.k>0?'<button data-aback="1" style="font-size:17px">　ひとつ もどる</button>':'')+'<button data-arun="1" style="font-size:17px">　にげる</button><button data-aauto="1" style="font-size:15px;white-space:nowrap">　さいごまで おまかせ</button></div>';
+  return h+'<div class="row" style="margin-top:8px;align-items:stretch">'+cmd+sub+'<div class="w msg" style="flex:1;min-width:200px">'+txt+'</div>'+side+'</div>';
 }
 function padParty(s){
   const P=S.cur; const pp=partyOf(ME);
@@ -1390,7 +1613,7 @@ function padBattle(s){
   const targeting=myU&&B.phase==='input'&&padUI.cmd&&padUI.need;
   if(myU) h+='<div class="grid4" style="margin-top:8px">'+B.sides[side].map(u=>statusBox(u,u.uid===myU.uid,targeting&&padUI.need==='ally'&&u.hp>0)).join('')+'</div>';
   if(myU){
-    h+='<div class="field padfield" style="margin-top:8px;background-image:url(mb-assets/bg/bg_arena.webp);justify-content:center"><div class="line">'+B.sides[1-side].map(u=>monHtml(u,180,targeting&&padUI.need==='foe'&&u.hp>0?'on':false)).join('')+'</div></div>';
+    h+='<div class="field padfield" style="margin-top:8px;background-image:url(mb-assets/bg_px/bg_arena.webp);justify-content:center"><div class="line">'+B.sides[1-side].map(u=>monHtml(u,180,targeting&&padUI.need==='foe'&&u.hp>0?'on':false)).join('')+'</div></div>';
   } else {
     // 出番のない人：プロジェクターと同じ画面
     h+='<div style="margin-top:8px">'+battleCore(true)+'</div>';
@@ -1435,6 +1658,7 @@ let lastAnim=null;
 let evoPrev=null, evoQ=[], evoOn=false;
 function evoWatch(){
   const s=ME&&S&&S.students&&stu(ME); if(!s) return;
+  if(s.adv) return;   // 冒険のたたかい中は、牧場にもどってから進化の演出を出す
   const cur=(s.mons||[]).map(m=>({sp:m.sp,st:m.st,nick:m.nick||''}));
   if(evoPrev&&evoPrev.id===ME) cur.forEach((c,i)=>{ const p=evoPrev.mons[i]; if(p&&p.sp===c.sp&&c.st>p.st&&(c.st===p.st+1||p.st===1)) evoQ.push({sp:c.sp,from:p.st,to:c.st,nick:c.nick}); });
   evoPrev={id:ME,mons:cur};
@@ -1465,7 +1689,7 @@ function render(){
   window.scrollTo(0,sy);
 }
 document.addEventListener('click',e=>{
-  const t=e.target.closest('[data-pickg],[data-evo],[data-help],[data-bsp],[data-dobreed],[data-prac],[data-doname],[data-noname],[data-view],[data-h],[data-cfg],[data-absent],[data-move],[data-login],[data-logout],[data-sound],[data-pm],[data-act],[data-stat],[data-menu],[data-egg],[data-pmon],[data-tac],[data-pos],[data-ready],[data-bside],[data-bamt],[data-dobet],[data-cmd],[data-sk],[data-tgt]');
+  const t=e.target.closest('[data-pickg],[data-evo],[data-help],[data-bsp],[data-dobreed],[data-prac],[data-doname],[data-noname],[data-view],[data-h],[data-cfg],[data-absent],[data-move],[data-login],[data-logout],[data-sound],[data-pm],[data-act],[data-stat],[data-menu],[data-egg],[data-pmon],[data-tac],[data-pos],[data-ready],[data-bside],[data-bamt],[data-dobet],[data-cmd],[data-sk],[data-tgt],[data-bpick],[data-acmd],[data-ask],[data-atgt],[data-aback],[data-arun],[data-aauto],[data-askip],[data-aclose]');
   if(!t) return; const d=t.dataset;
   if(d.view){ VIEW=d.view; if(VIEW==='pad'&&!ME){ ME=S.students[0].id; handle(ME,'claim'); } padMsg=''; render(); return; }
   if(d.sound){ soundOn=!soundOn; ac()&&AC.resume&&AC.resume(); if(soundOn){ playBgm(bgmForPhase()); try{ SND.coin(); }catch(e){} } else stopBgm(); render(); return; }
@@ -1498,7 +1722,17 @@ document.addEventListener('click',e=>{
   if(d.pm!=null && S.phase==='party'){ send('party',{m:+d.pm,ready:false}); return; }
   if(d.help){ padUI.help=!padUI.help; render(); return; }
   if(d.bsp!=null){ padUI.bsp=+d.bsp; render(); return; }
-  if(d.dobreed){ padUI.menu=null; send('act',{m:0,a:'breed',sp:padUI.bsp}); return; }
+  if(d.dobreed){ padUI.menu=null; send('act',{m:0,a:'breed',sp:padUI.bsp,p:padUI.bp||[0,1]}); padUI.m=0; return; }
+  if(d.bpick!=null){ const i=+d.bpick; if(!padUI.bp.includes(i)) padUI.bp=[padUI.bp[1],i]; render(); return; }
+  // 冒険バトル
+  if(d.acmd){ advCmd(d.acmd); return; }
+  if(d.ask){ advSkill(d.ask); return; }
+  if(d.atgt){ advTarget(d.atgt); return; }
+  if(d.aback){ advBack(); return; }
+  if(d.arun){ padUI.ac=null; padUI.awaitSeq=(stu(ME).adv||{}).seq; send('advrun',{}); return; }
+  if(d.aauto){ padUI.ac=null; padUI.awaitSeq=(stu(ME).adv||{}).seq; send('advauto',{}); return; }
+  if(d.askip){ if(padUI.ap) padUI.ap.skip=true; return; }
+  if(d.aclose){ padUI.ap=null; padUI.ac=null; send('advclose',{}); return; }
   if(d.open){ padUI.menu=d.act; render(); return; }
   if(d.menu!=null){ padUI.menu=null; render(); return; }
   if(d.prac!=null){ padUI.menu=null; send('act',{m:padUI.m,a:'practice',k:d.prac||null}); return; }
@@ -1641,7 +1875,7 @@ function publish(now){
     HOST.be.set(T+'/st',{j:JSON.stringify(pubState()),t:nowT()}).catch(()=>{});
     const a=HOST.acc();
     for(const s of S.students){ const vk=a[s.sid]&&a[s.sid].vk; if(!vk) continue;
-      const j=JSON.stringify({id:s.id,name:s.name,medal:s.medal,acts:s.acts,tk:s.tk|0,hb:s.hb|0,log:s.log||[],mons:s.mons});
+      const j=JSON.stringify({id:s.id,name:s.name,medal:s.medal,acts:s.acts,tk:s.tk|0,hb:s.hb|0,log:s.log||[],mons:s.mons,adv:s.adv||undefined});   // adv：冒険のたたかい（本人だけに送る）
       if(meJ[s.id]===j) continue; meJ[s.id]=j; HOST.be.set(T+'/me/'+vk,{j,t:nowT()}).catch(()=>{ meJ[s.id]=''; }); }
   };
   if(now){ clearTimeout(pubT); return go(); }
