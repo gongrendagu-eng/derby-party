@@ -174,7 +174,43 @@ const NAMES=[null,
 ['クロドラコ','リュウキシ','コクエンリュウキシ'],['フタヘビ','ソウトウジャ','サンズオロチ'],['コライオン','タテガミジュウ','ツバサノジュウオウ'],['スイショウカケラ','スイショウニンギョウ','スイショウキョジン'],['コウラヘビ','コウラオオヘビ','シマオロチ'],['コマイヌ','タテノケモノ','セイジュウシュゴ'],
 ['ハヤヒナ','ナガレボシハヤブサ','スイセイハヤブサ'],['コガラス','カゲガラス','カゲニンジャガラス'],['コウマ','カゼノハクバ','ツバサノハクバ'],['トケイノセイ','トケイマジン','トキアヤツリ'],['コクジラ','セイザクジラ','ヨゾラクジラ'],['テカガミ','カガミマジン','カガミノジョオウ'],
 ['ニジヒナ','ニジドリ','ニジホウオウ'],['コジカ','サクラジカ','サクラシュゴジュウ'],['ヒカリドラコ','ヒカリリュウ','ソウセイリュウ']];
-function typeOf(sp){ if(sp<=35) return Math.floor((sp-1)/7); return Math.floor((sp-36)/3); }
+// 51〜79：種族を入れたときに足した新しいモンスター（12-08。★は配合限定：57・58・69・70）
+NAMES.push(
+['プニット','プニゴロン','プニダイオウ'],['アワプル','アワバブル','アワノセイレイ'],['ドロッポ','ドロゴーレム','ドロノキョジン'],['ヒノプル','ホノオプル','カザンプル'],['ツララン','ヒョウケツプル','ヒョウガプル'],['ドクプル','ドクヌマプル','ドクノヌシ'],['プニドラ','プニリュウ','プニリュウオウ'],['ギンプル','ハガネプル','ハガネノプニオウ'],
+['カゼワイバ','ソラワイバ','テンクウワイバ'],['ツノドラ','ガンセキリュウ','ダイチリュウ'],['コオリドラ','ヒョウリュウ','ヒョウテイリュウ'],['イカヅチドラ','ライリュウ','テンライリュウ'],
+['ヒバナドリ','ホノオドリ','ヒノトリオウ'],['ポストペリ','ユウビンペリカン','ソラノハイタツオウ'],['コケコ','ケンカドリ','ゲキトウチョウ'],
+['チビバチ','ヤリバチ','ハチノジョオウ'],['ホタルン','ヒカリボタル','セイガボタル'],['ダンゴロ','ヨロイダンゴ','テッコウダンゴ'],['ハナノコマキ','ハナカマキリ','ハナノヨウセイオウ'],['コノロイ','ノロイギ','ノロイノタイジュ'],
+['タネポン','ヒマワリン','タイヨウヒマワリ'],['トゲボテン','サボテンファイター','サボテンオウ'],['ツタンコ','ツタムチ','ツタノマジョ'],['パクリン','ハエトリパクリ','ジャングルパクリ'],
+['ツボン','ツボマジン','ダイツボマジン'],['ロウソクン','ショクダイマ','シャンデリアオウ'],['コガイコツ','ホネセンシ','ホネノオウ'],['チビミイラ','ミイラオトコ','オウケノミイラ'],['コデビ','ヤリデビル','マオウデビル']);
+const TYPE51=[4,3,1,0,3,2,4,1, 2,1,3,0, 0,2,0, 2,3,1,2,3, 4,0,3,0, 3,3,0,1,3];   // 51〜79 のタイプ（攻0・守1・速2・賢3・均4。画面には出さない）
+function typeOf(sp){ if(sp<=35) return Math.floor((sp-1)/7); if(sp<=50) return Math.floor((sp-36)/3); return TYPE51[sp-51]|0; }
+const LIMITED_X=[57,58,69,70];
+function isLimited(sp){ return (sp>=36&&sp<=50)||LIMITED_X.includes(sp); }
+// ===== 種族（12-08）：生徒に見せる。配合で生まれる子・生まれたときの耐性・とくせい が変わる =====
+const RACES={
+ slime:{n:'スライム系',c:'#5ad1ff',t:'ぷるぷるボディ',d:'たおれる ダメージを うけても、1試合に 1回だけ 30%で HP1で たえる'},
+ dragon:{n:'ドラゴン系',c:'#ff7a5a',t:'りゅうのいぶき',d:'かえんのいき・こおりのいき の いりょくが 20% あがる'},
+ beast:{n:'けもの系',c:'#e0a060',t:'するどいキバ',d:'かいしんの いちげきが でやすい'},
+ bird:{n:'とり系',c:'#8ad8ff',t:'つばさ',d:'とくぎ・ふつうの こうげきを かわしやすい'},
+ bug:{n:'むし系',c:'#b6e05a',t:'どくのからだ',d:'どく・マヒの 技が きまりやすい（+15%）'},
+ plant:{n:'しょくぶつ系',c:'#5ee08a',t:'こうごうせい',d:'ターンの おわりに HPが さいだいの 3% かいふく'},
+ water:{n:'みず系',c:'#5a9cff',t:'うるおい',d:'うける かいふくの りょうが 15% ふえる'},
+ matter:{n:'ぶっしつ系',c:'#c0c0d0',t:'かたいからだ',d:'じゅもん いがいの ダメージが 10% へる'},
+ demon:{n:'あくま系',c:'#c49bff',t:'やみのちから',d:'じゅもんの いりょくが 10% あがる'}};
+const RACE_LIST={
+ dragon:[1,29,36,37,40,50,59,60,61,62], beast:[2,4,9,13,16,17,19,20,26,31,33,38,41,44,49], bird:[15,22,30,42,43,48,63,64,65],
+ bug:[3,5,18,66,67,68,69], plant:[14,23,70,71,72,73,74], water:[7,8,10,12,25,27,34,46], matter:[11,28,32,35,39,45,75,76],
+ demon:[6,21,24,47,77,78,79], slime:[51,52,53,54,55,56,57,58]};
+const RACE_OF={}; for(const r in RACE_LIST) for(const sp of RACE_LIST[r]) RACE_OF[sp]=r;
+function raceOf(sp){ return RACE_OF[sp]||'beast'; }
+const raceName=sp=>RACES[raceOf(sp)].n;
+function raceTag(sp,fs){ const R=RACES[raceOf(sp)]; return '<span style="display:inline-block;font-size:'+(fs||12)+'px;padding:0 6px;margin-left:4px;border:1px solid '+R.c+';border-radius:8px;color:'+R.c+';white-space:nowrap">'+R.n+'</span>'; }
+// タマゴ・最初の1体で出る種類（配合限定はのぞく）
+const EGG_SP=[]; for(let i=1;i<=79;i++) if(!isLimited(i)) EGG_SP.push(i);
+// 特別な配合（左右どちらでもよい）：2体とも大人の姿以上なら、配合限定が候補に出る
+const RACE_COMBO={'dragon|demon':36,'dragon|bug':37,'dragon|water':40,'dragon|bird':50,'dragon|beast':38,'beast|matter':41,'bird|bug':42,'bird|demon':43,'beast|bird':44,'beast|plant':49,'bird|plant':48,'water|bird':46,'matter|water':39,'matter|demon':45,'demon|water':47,'slime|dragon':57,'slime|matter':58,'bug|plant':69,'plant|demon':70};
+function comboOf(ra,rb){ return RACE_COMBO[ra+'|'+rb]||RACE_COMBO[rb+'|'+ra]||null; }
+const COMBO_MIN_ST=1;
 function imgOf(sp,st){ return 'mb-assets/mon_px/mon_'+String(sp).padStart(2,'0')+'_'+(st===3?'3b':st+1)+'.webp'; }
 // じゅもん・とくぎ（名前はオリジナル）
 // k: phys=とくぎ（こうげき） spell=じゅもん（かしこさ） heal=回復 buff=味方の能力アップ debuff=相手の能力ダウン
@@ -316,17 +352,18 @@ function speciesFam(sp){
   const t=typeOf(sp), pri=FAM_BY_TYPE[t], all=Object.keys(FAM).filter(f=>f!=='blast');
   const f=[pri[sp%pri.length]]; let j=(sp*7)%all.length;
   while(f.length<3){ if(!f.includes(all[j])) f.push(all[j]); j=(j+3)%all.length; }
-  if(sp>35) f.push('blast');
+  if(isLimited(sp)) f.push('blast');
   return f;
 }
 const famOf=m=>m.fam&&m.fam.length?m.fam:speciesFam(m.sp);
 function affinity(sp){ return speciesFam(sp); }
-// 生まれたときの耐性（種類で決まる）
+const RACE_RES={slime:['psn','wind'],dragon:['fire','ice'],beast:['thunder','fire'],bird:['wind','thunder'],bug:['psn','fire'],plant:['par','fire'],water:['fire','thunder'],matter:['psn','thunder'],demon:['seal','wind']};
+// 生まれたときの耐性（種族で決まる）
 function speciesRes(sp){
+  // 12-08 から種族で決まる（○ つよい・× よわい。ぶっしつ系の どく は ◎）
   const r={}; RES_KEYS.forEach(k=>r[k]=0);
-  const el=speciesFam(sp).find(f=>OPP[f]) || ['fire','ice','thunder','wind'][sp%4];
-  r[el]=1; r[OPP[el]]=-1;
-  const st=['psn','par','seal'][sp%3]; if(sp%2===0) r[st]=1;
+  const rc=raceOf(sp), [g,w]=RACE_RES[rc];
+  r[g]=rc==='matter'?2:1; r[w]=-1;
   return r;
 }
 // 古いデータをそろえる
@@ -402,15 +439,19 @@ function learnRandom(m,strong){
 // 配合で生まれる候補（親の組み合わせで決まる。生徒がこの中から選ぶ）
 // タイプがちがう：配合でしか生まれない種類から2つ（それぞれの親のタイプ）
 // 同じタイプ：同じタイプの種類から3つ（親と同じ種類はのぞく。組み合わせを変えると候補も変わる）
+// 12-08 から種族で決まる：左の親（血統）の種族のタマゴの種類から3つ（親と同じ種類はのぞく）。
+// 特別な種族の組み合わせで、2体とも大人の姿以上なら、配合限定が いちばん前に出る
 function breedChoices(a,b){
-  const ta=typeOf(a.sp), tb=typeOf(b.sp);
-  if(ta!==tb){ const k=(a.sp+b.sp)%3; return [36+ta*3+k,36+tb*3+k]; }
-  const pool=[]; for(let s=1;s<=35;s++) if(typeOf(s)===ta && s!==a.sp && s!==b.sp) pool.push(s);
-  if(pool.length<=3) return pool;
-  const st=((a.sp+b.sp)*7+a.sp*b.sp)%pool.length, out=[];
-  for(let i=0;out.length<3;i++){ const x=pool[(st+i*2)%pool.length]; if(!out.includes(x)) out.push(x); }
+  const ra=raceOf(a.sp), rb=raceOf(b.sp);
+  const pool=RACE_LIST[ra].filter(s=>!isLimited(s) && s!==a.sp && s!==b.sp);
+  const out=[];
+  if(pool.length<=3) out.push(...pool);
+  else { const st=((a.sp+b.sp)*7+a.sp*b.sp)%pool.length, k=pool.length%2?2:1; for(let i=0;out.length<3&&i<pool.length*2;i++){ const x=pool[(st+i*k)%pool.length]; if(!out.includes(x)) out.push(x); } }
+  const sp=comboOf(ra,rb);
+  if(sp && (a.st|0)>=COMBO_MIN_ST && (b.st|0)>=COMBO_MIN_ST) out.unshift(sp);
   return out;
 }
+function comboHint(a,b){ const sp=comboOf(raceOf(a.sp),raceOf(b.sp)); return sp&&!((a.st|0)>=COMBO_MIN_ST&&(b.st|0)>=COMBO_MIN_ST)?sp:null; }
 function breedSpecies(a,b){ return pick(breedChoices(a,b)); }
 // 配合の見通し（確定ではなく目安）。能力は [下, 上]
 function breedPreview(a,b,sp){
@@ -506,7 +547,7 @@ function doAction(stu,d){
     m.fat=Math.max(0,m.fat-ri(15,30)); log.push('やくそうを たべた（'+A.p+'枚・つかれ '+m.fat+'）'+(m.inj>0?'　けがは 休まないと治らない':''));
     stu.hb=(stu.hb|0)+1;
   } else if(d.a==='egg'){
-    const sp=ri(1,35); const nm=newMon(sp);
+    const sp=pick(EGG_SP); const nm=newMon(sp);
     if(stu.mons.length>=MAX_MONS){
       if(d.choice==='discard'){ log.push('タマゴを 手放した'); return {log}; }
       let i=parseInt(String(d.choice).replace('release',''),10); if(!stu.mons[i]) i=0; log.push(monName(stu.mons[i])+'を にがした'); stu.mons.splice(i,1);
@@ -535,7 +576,7 @@ function canEvolve(m,k){ const S=SKILLS[k]; return !!(S&&S.up&&m.s.int>=EVO_INT[
 function cpuTrain(stu){
   let guard=40;
   while(stu.acts>0 && guard--){
-    if(!stu.mons.length){ stu.mons.push(newMon(ri(1,35))); continue; }
+    if(!stu.mons.length){ stu.mons.push(newMon(pick(EGG_SP))); continue; }
     const mi=stu.mons.length>1&&RNG()<0.4?ri(1,stu.mons.length-1):0; const m=stu.mons[mi];
     let a;
     if(m.inj>0||m.fat>=70) a='rest';
@@ -553,7 +594,7 @@ function cpuTrain(stu){
 function makeUnit(stu,m,side,pos,tac,ex){
   return {uid:stu.id+'_'+side, sid:stu.id, side, pos, name:monName(m), sp:m.sp, st:m.st,
     icon:imgOf(m.sp,m.st), maxhp:m.s.hp, hp:m.s.hp, maxmp:m.s.mp, mp:m.s.mp, atk:m.s.atk, def:m.s.def, spd:m.s.spd, int:m.s.int,
-    res:Object.assign({},m.res||speciesRes(m.sp)), sts:{psn:0,par:0}, skills:m.skills.slice(), tac:tac||'gangan', ex:!!ex, defend:false, buf:{atk:0,def:0,spd:0}, dbf:{atk:0,def:0,spd:0}, seal:{spell:0,phys:0}};
+    res:Object.assign({},m.res||speciesRes(m.sp)), race:raceOf(m.sp), sts:{psn:0,par:0}, skills:m.skills.slice(), tac:tac||'gangan', ex:!!ex, defend:false, buf:{atk:0,def:0,spd:0}, dbf:{atk:0,def:0,spd:0}, seal:{spell:0,phys:0}};
 }
 const alive=us=>us.filter(u=>u.hp>0);
 function frontPick(us){ // 前ほど狙われやすい
@@ -581,8 +622,11 @@ function aiCommand(B,u){
 function unitById(B,id){ for(const s of B.sides) for(const u of s) if(u.uid===id) return u; return null; }
 // 攻める力：とくぎ=こうげき、じゅもん=かしこさ。すばやい技は すばやさを1/4まぜる
 function atkPower(u,S){ const main=S&&S.k==='spell'?eff(u,'int'):eff(u,'atk'); return S&&S.sp?main*0.75+eff(u,'spd')*0.25:main; }
-function critRate(u,v){ return Math.max(0.03,Math.min(0.15,0.06+(eff(u,'spd')-eff(v,'spd'))*0.001)); }
-function dodgeRate(u,v){ return Math.max(0.01,Math.min(0.10,0.03+(eff(v,'spd')-eff(u,'spd'))*0.001)); }
+function critRate(u,v){ return Math.max(0.03,Math.min(0.15,0.06+(eff(u,'spd')-eff(v,'spd'))*0.001))+(u.race==='beast'?RT.beastCrit:0); }
+function dodgeRate(u,v){ return Math.max(0.01,Math.min(0.10,0.03+(eff(v,'spd')-eff(u,'spd'))*0.001))+(v.race==='bird'?RT.birdDodge:0); }
+// 種族の とくせい の数字（12-08。シミュレーションで調整）
+const RT={slimeP:0.3,breath:1.2,beastCrit:0.05,birdDodge:0.06,bugInf:0.15,plantRegen:0.03,waterHeal:1.15,matterCut:0.9,demonSpell:1.1};
+const BREATH=['かえんのいき','こおりのいき'];
 function dmgCalc(u,v,pow,S){
   const kind=S?S.k:'phys';
   const A=atkPower(u,S);
@@ -593,13 +637,16 @@ function dmgCalc(u,v,pow,S){
   else d=A*A/(A+D)*pow*1.1*(0.85+RNG()*0.3);
   if(v.defend) d*=0.6;
   const rm=resMul(v,S&&S.el); d*=rm;
+  if(u.race==='dragon'&&S&&BREATH.includes(S.n)) d*=RT.breath;
+  if(u.race==='demon'&&kind==='spell') d*=RT.demonSpell;
+  if(v.race==='matter'&&kind!=='spell') d*=RT.matterCut;
   return {d:Math.max(1,Math.round(d)),crit,rm};
 }
 function retarget(B,u,id,foes){ let v=unitById(B,id); if(!v||v.hp<=0||v.side===u.side) v=frontPick(foes); return v; }
 // どく・マヒをかける（耐性で確率が変わる）
-function tryInflict(v,S,lines){
+function tryInflict(v,S,lines,u){
   if(!v.sts) v.sts={psn:0,par:0};
-  if(RNG()<S.chance*resMul(v,S.inflict)){ if(S.inflict==='psn'){ v.sts.psn=5; lines.push(v.name+'は どくに おかされた！'); } else { v.sts.par=3; lines.push(v.name+'は しびれて しまった！'); } return true; }
+  if(RNG()<(S.chance+(u&&u.race==='bug'?RT.bugInf:0))*resMul(v,S.inflict)){ if(S.inflict==='psn'){ v.sts.psn=5; lines.push(v.name+'は どくに おかされた！'); } else { v.sts.par=3; lines.push(v.name+'は しびれて しまった！'); } return true; }
   return false;
 }
 // 1ターンを解決してイベントの列を返す
@@ -610,9 +657,11 @@ function resolveTurn(B){
   const hitOne=(u,v,pow,S,lines,hits,deads)=>{
     const r=dmgCalc(u,v,pow,S);
     if(r.miss){ lines.push(v.name+'は ひらりと みをかわした！'); hits.push({uid:v.uid,v:0,miss:true}); return {d:0}; }
+    let endure=false; if(v.race==='slime'&&!v.endured&&r.d>=v.hp&&v.hp>1&&RNG()<RT.slimeP){ v.endured=true; endure=true; r.d=v.hp-1; }
     v.hp=Math.max(0,v.hp-r.d); hits.push({uid:v.uid,v:-r.d});
+    if(endure) lines.push(v.name+'は ぷるぷるボディで もちこたえた！');
     lines.push((r.crit?'かいしんの いちげき！！\n':'')+(r.rm>1?'こうかは ばつぐんだ！\n':r.rm<1?'あまり きいていない…\n':'')+v.name+'に '+r.d+'の ダメージ！');
-    if(S&&S.inflict&&v.hp>0) tryInflict(v,S,lines);
+    if(S&&S.inflict&&v.hp>0) tryInflict(v,S,lines,u);
     if(v.hp<=0 && !deads.includes(v)) deads.push(v);
     return r;
   };
@@ -645,7 +694,7 @@ function resolveTurn(B){
     } else if(S.k==='heal'){
       const tg=S.tg==='allies'?alive(mates):[(()=>{let v=unitById(B,c.t);if(!v||v.hp<=0||v.side!==u.side)v=alive(mates).sort((a,b)=>a.hp/a.maxhp-b.hp/b.maxhp)[0];return v;})()];
       const hits=[]; const lines=[];
-      for(const v of tg){ const h=Math.min(v.maxhp-v.hp,Math.round((eff(u,'int')*0.8+5)*S.pow*(0.9+RNG()*0.2))); v.hp+=h; hits.push({uid:v.uid,v:h}); lines.push(v.name+'の HPが '+h+' かいふくした！'); }
+      for(const v of tg){ const h=Math.min(v.maxhp-v.hp,Math.round((eff(u,'int')*0.8+5)*S.pow*(0.9+RNG()*0.2)*(v.race==='water'?RT.waterHeal:1))); v.hp+=h; hits.push({uid:v.uid,v:h}); lines.push(v.name+'の HPが '+h+' かいふくした！'); }
       ev.push({msg:u.name+'の '+S.n+'！\n'+lines.join('\n'),actor:u.uid,fx:S.fx,hits,se:'heal',cast:'spell'});
     } else if(S.k==='buff'||S.k==='debuff'){
       const up=S.k==='buff';
@@ -657,7 +706,7 @@ function resolveTurn(B){
       ev.push({msg:u.name+'の '+S.n+'！\n'+lines.join('\n'),actor:u.uid,fx:S.fx,hits,bufs,se:up?'up':'debuff',cast:'spell'});
     } else if(S.k==='status'){
       const lines=[],hits=[]; const tg=S.tg==='all'?alive(foes):[retarget(B,u,c.t,foes)];
-      for(const v of tg){ hits.push({uid:v.uid,v:0}); if(!tryInflict(v,S,lines)) lines.push(v.name+'には きかなかった！'); }
+      for(const v of tg){ hits.push({uid:v.uid,v:0}); if(!tryInflict(v,S,lines,u)) lines.push(v.name+'には きかなかった！'); }
       ev.push({msg:u.name+'の '+S.n+'！\n'+lines.join('\n'),actor:u.uid,fx:S.fx,hits,se:/おかされた|しびれて/.test(lines.join(''))?'status':'nofx',cast:'spell'});
     } else if(S.k==='seal'){
       const v=retarget(B,u,c.t,foes); const p=Math.max(0.3,Math.min(0.9,0.6+(eff(u,'int')-eff(v,'int'))*0.005))*resMul(v,'seal');
@@ -668,6 +717,8 @@ function resolveTurn(B){
     }
   } finally { if(ev[n0]&&ev[n0].actor===u.uid) ev[n0].mpa=u.mp; } }
   if(alive(B.sides[0]).length&&alive(B.sides[1]).length) for(const u of all){ if(u.hp>0&&u.sts&&u.sts.psn>0){ const d=Math.max(1,Math.round(u.maxhp/10)); u.hp=Math.max(0,u.hp-d); const e={msg:u.name+'は どくで '+d+'の ダメージ！',hits:[{uid:u.uid,v:-d}],se:'poison'}; ev.push(e); if(u.hp<=0) ev.push({msg:u.name+'は たおれた…',dead:u.uid,se:'down'}); } }
+  // しょくぶつ系：こうごうせい（ターンの おわりに 少し回復）
+  if(alive(B.sides[0]).length&&alive(B.sides[1]).length) for(const u of all){ if(u.race==='plant'&&u.hp>0&&u.hp<u.maxhp){ const h=Math.min(u.maxhp-u.hp,Math.max(1,Math.round(u.maxhp*RT.plantRegen))); u.hp+=h; ev.push({msg:u.name+'は こうごうせいで HPが '+h+' かいふくした',hits:[{uid:u.uid,v:h}],se:'heal'}); } }
   for(const u of all){ if(u.sts){ if(u.sts.psn>0) u.sts.psn--; if(u.sts.par>0) u.sts.par--; } }
   for(const u of all){ for(const k in u.buf) if(u.buf[k]>0) u.buf[k]--; for(const k in u.dbf) if(u.dbf[k]>0) u.dbf[k]--; if(u.seal) for(const k in u.seal) if(u.seal[k]>0) u.seal[k]--; delete u._c; }
   B.cmds={}; B.turn++;
@@ -695,7 +746,7 @@ const ADV_PLACE=['','近場','森','ダンジョン'];
 function breedPair(stu,d){ const p=Array.isArray(d.p)?d.p.map(x=>x|0):[0,1]; if(p.length!==2||p[0]===p[1]||!stu.mons[p[0]]||!stu.mons[p[1]]) return null; return p; }
 function advParty(stu){ return stu.mons.map((m,i)=>i).filter(i=>!(stu.mons[i].inj>0)&&!stu.mons[i].evoPick); }
 function wildMon(lv,avg,n,pc,boss){
-  const sp=ri(1,50), st=boss?2:lv===1?0:lv===2?(RNG()<0.7?1:0):(RNG()<0.6?1:2);
+  const sp=ri(1,NAMES.length-1), st=boss?2:lv===1?0:lv===2?(RNG()<0.7?1:0):(RNG()<0.6?1:2);
   const m=newMon(sp); m.st=st; m.needName=false;
   const mul=boss?ADV_BOSS_F*Math.pow(pc,ADV_BOSS_P):ADV_F[lv]*Math.max(ADV_LO,Math.min(1.15,Math.pow(pc/n,ADV_E)));
   for(const k of STAT_KEYS){ const v=avg[k]*mul*(0.9+RNG()*0.2)*(boss&&k==='hp'?2.0:1); m.s[k]=Math.max(Math.round(baseStats(sp)[k]*0.8),Math.round(v)); }
@@ -1350,7 +1401,7 @@ function resLine(m){
 function monCard(m,i,sel,n){
   const fat=m.fat, nx=m.st<2?EVO[m.st]:null;
   return '<div class="w" data-pm="'+i+'" style="padding:10px;cursor:pointer;'+(sel?'border-color:#ffe066;box-shadow:0 0 0 2px #000,0 0 0 5px #ffe066':'')+'">'
-   +'<div class="row" style="gap:10px;align-items:flex-start"><img src="'+imgOf(m.sp,m.st)+'" style="width:110px;height:96px;object-fit:contain"><div style="flex:1;min-width:150px"><div style="font-size:20px">'+esc(monName(m))+(m.nick?'<span class="muted" style="font-size:13px">（'+esc(speciesName(m))+'）</span>':'')+(m.gen?'<span class="tag">配合'+m.gen+'代目</span>':'')+'</div>'
+   +'<div class="row" style="gap:10px;align-items:flex-start"><img src="'+imgOf(m.sp,m.st)+'" style="width:110px;height:96px;object-fit:contain"><div style="flex:1;min-width:150px"><div style="font-size:20px">'+esc(monName(m))+(m.nick?'<span class="muted" style="font-size:13px">（'+esc(speciesName(m))+'）</span>':'')+raceTag(m.sp)+(m.gen?'<span class="tag">配合'+m.gen+'代目</span>':'')+'</div>'
    +'<div style="font-size:12px" class="muted">育ち '+m.g+(nx?'（次の進化 '+nx+'）':'（最終の姿）')+'</div>'
    +['hp','mp','atk','def','spd','int'].map(k=>'<div style="display:grid;grid-template-columns:62px 1fr 36px;gap:6px;align-items:center;font-size:13px"><span style="color:'+STAT_COL[k]+'">'+STAT_JP[k]+'</span>'+barHtml(m.s[k],CAP[k],STAT_COL[k])+'<span'+(m.s[k]>=capOf(m,k)?' class="y"':'')+'>'+(m.s[k]>=capOf(m,k)?'MAX':m.s[k])+'</span></div>').join('')
    +(m.st<2?'<div style="font-size:11px;color:#bbb">いまの すがたの 上限：HP'+STAGE_CAP[m.st].hp+'・MP'+STAGE_CAP[m.st].mp+'・ほか'+STAGE_CAP[m.st].atk+'（しんかすると 上がる）</div>':'')
@@ -1397,14 +1448,16 @@ function breedPanel(s){
   const card=x=>{ const on=x===sp; return '<button data-bsp="'+x+'" style="flex:1;min-width:150px;max-width:230px;display:flex;flex-direction:column;align-items:center;gap:4px;padding:10px;border-color:'+(on?'#ffe066':'#ff8ad8')+';background:'+(on?'linear-gradient(160deg,#ffe06633,#000 75%)':'#ff8ad811')+(on?';box-shadow:0 0 0 2px #000,0 0 0 5px #ffe066':'')+'">'
     +'<img src="'+imgOf(x,0)+'" alt="" style="width:110px;height:96px;object-fit:contain">'
     +'<span style="font-size:'+nameFs(NAMES[x][0],18,150)+'px">'+esc(NAMES[x][0])+'</span>'
-    +(x>35?'<span style="font-size:12px;color:#ff8ad8">配合限定</span>':'')
+    +raceTag(x)+(isLimited(x)?'<span style="font-size:12px;color:#ff8ad8">'+(x===cs[0]&&comboOf(raceOf(a.sp),raceOf(b.sp))===x?'とくべつな配合！':'配合限定')+'</span>':'')
     +(on?'<span class="y" style="font-size:12px">▲ えらんでいる</span>':'')+'</button>'; };
   const rng=k=>P.st[k][0]===P.st[k][1]?P.st[k][0]:P.st[k][0]+'〜'+P.st[k][1];
   const rows=STAT_KEYS.map(k=>'<div style="display:grid;grid-template-columns:62px 1fr 78px 92px;gap:6px;align-items:center;font-size:14px"><span style="color:'+STAT_COL[k]+'">'+STAT_JP[k]+'</span>'+barHtml(P.st[k][1],CAP[k],STAT_COL[k])+'<span>約 '+rng(k)+'</span><span class="muted" style="font-size:12px">（親 '+a.s[k]+'／'+b.s[k]+'）</span></div>').join('');
   const up=RES_KEYS.filter(k=>P.res[k]>0), dn=RES_KEYS.filter(k=>P.res[k]<0);
   const sk=k=>SKILLS[k].n+(SKILLS[k].lv?['','Ⅰ','Ⅱ','Ⅲ'][SKILLS[k].lv]:'');
   let h=pickH+'<div style="font-size:19px">配合：どの子を うむ？ <span class="muted" style="font-size:13px">（行動'+ACTIONS.breed.act+'・'+ACTIONS.breed.med+'枚）</span></div>'
-   +'<div class="muted" style="font-size:13px;margin:2px 0 8px">'+esc(monName(a))+' ＋ '+esc(monName(b))+' から うまれるのは、この'+cs.length+'しゅるいの どれか。えらべます</div>'
+   +'<div class="muted" style="font-size:13px;margin:2px 0 4px">'+esc(monName(a))+' ＋ '+esc(monName(b))+' から うまれるのは、この'+cs.length+'しゅるいの どれか。えらべます</div>'
+   +'<div class="row" style="gap:8px;align-items:center;margin-bottom:8px;font-size:14px"><span>血統（左）：<b>'+esc(monName(a))+'</b>'+raceTag(a.sp)+'　あいて：'+esc(monName(b))+raceTag(b.sp)+'</span><button class="sm" data-bswap="1">血統を いれかえる</button></div>'
+   +'<div class="muted" style="font-size:12px;margin-bottom:8px">うまれる子は、血統の 種族（'+raceName(a.sp)+'）を うけつぎます'+(comboHint(a,b)?'。<span class="y">この 組み合わせは、2体とも 大人の すがたに なると とくべつな配合が できます</span>':'')+'</div>'
    +'<div class="row" style="align-items:stretch;gap:10px">'+cs.map(card).join('')+'</div>'
    +'<div class="w" style="padding:10px;margin-top:10px;border-color:#ffe066"><div style="font-size:17px;margin-bottom:4px">'+esc(NAMES[sp][0])+'は だいたい こんな感じ <span class="muted" style="font-size:12px">（目安です。少しずつ ずれます）</span></div>'+rows
    +'<div style="font-size:13px;margin-top:6px">ひきつぐ技：'+P.skills.map(sk).join('・')+'</div>'
@@ -1434,9 +1487,11 @@ function monDetail(m){
   return '<div id="mdetail" data-mdclose="1"><div class="box">'
    +'<div class="row" style="justify-content:space-between;align-items:flex-start"><div class="row" style="gap:12px;align-items:center"><img src="'+imgOf(m.sp,m.st)+'" alt="" style="width:150px;height:130px;object-fit:contain"><div><div style="font-size:'+nameFs(monName(m),24,300)+'px">'+esc(monName(m))+'</div>'
    +(m.nick?'<div class="muted" style="font-size:13px">'+esc(speciesName(m))+'</div>':'')
+   +'<div>'+raceTag(m.sp,14)+'</div>'
    +'<div style="font-size:13px">育ち '+m.g+(nx?'（次の進化 '+nx+'）':'（最終の姿）')+(m.gen?'　配合'+m.gen+'代目':'')+'</div>'
    +'<div style="font-size:13px">つかれ '+m.fat+(m.inj?'　<span class="r">けが（休むあと'+m.inj+'回）</span>':'')+'</div></div></div>'
    +'<button class="sm" data-mdclose="1">とじる</button></div>'
+   +'<div style="font-size:15px;margin-top:8px;padding:6px 10px;border:2px solid '+RACES[raceOf(m.sp)].c+';border-radius:8px">とくせい：<b style="color:'+RACES[raceOf(m.sp)].c+'">'+RACES[raceOf(m.sp)].t+'</b><br><span style="font-size:13px">'+RACES[raceOf(m.sp)].d+'</span></div>'
    +'<div style="font-size:18px;margin-top:10px">のうりょく</div>'+stats
    +'<div style="font-size:18px;margin-top:10px">つかえる 技（'+m.skills.length+'）<span class="muted" style="font-size:12px">　タップで ひらく</span></div>'+skills
    +'<div style="font-size:14px;color:#c9b6ff;margin-top:10px">これから おぼえられる 技の なかま：'+famOf(m).map(f=>FAM[f].n).join('・')+'</div>'
@@ -1730,7 +1785,7 @@ function render(){
   window.scrollTo(0,sy);
 }
 document.addEventListener('click',e=>{
-  const t=e.target.closest('[data-pickg],[data-evo],[data-help],[data-bsp],[data-dobreed],[data-prac],[data-doname],[data-noname],[data-view],[data-h],[data-cfg],[data-absent],[data-move],[data-login],[data-logout],[data-sound],[data-pm],[data-act],[data-stat],[data-menu],[data-egg],[data-pmon],[data-tac],[data-pos],[data-ready],[data-bside],[data-bamt],[data-dobet],[data-cmd],[data-sk],[data-tgt],[data-bpick],[data-acmd],[data-ask],[data-atgt],[data-aback],[data-arun],[data-aauto],[data-askip],[data-aclose],[data-mdclose],[data-dsec],[data-mord],[data-aspd]');
+  const t=e.target.closest('[data-pickg],[data-evo],[data-help],[data-bsp],[data-dobreed],[data-prac],[data-doname],[data-noname],[data-view],[data-h],[data-cfg],[data-absent],[data-move],[data-login],[data-logout],[data-sound],[data-pm],[data-act],[data-stat],[data-menu],[data-egg],[data-pmon],[data-tac],[data-pos],[data-ready],[data-bside],[data-bamt],[data-dobet],[data-cmd],[data-sk],[data-tgt],[data-bpick],[data-bswap],[data-acmd],[data-ask],[data-atgt],[data-aback],[data-arun],[data-aauto],[data-askip],[data-aclose],[data-mdclose],[data-dsec],[data-mord],[data-aspd]');
   if(!t) return; const d=t.dataset;
   if(d.view){ VIEW=d.view; if(VIEW==='pad'&&!ME){ ME=S.students[0].id; handle(ME,'claim'); } padMsg=''; render(); return; }
   if(d.sound){ soundOn=!soundOn; ac()&&AC.resume&&AC.resume(); if(soundOn){ playBgm(bgmForPhase()); try{ SND.coin(); }catch(e){} } else stopBgm(); render(); return; }
@@ -1770,6 +1825,7 @@ document.addEventListener('click',e=>{
   if(d.help){ padUI.help=!padUI.help; render(); return; }
   if(d.bsp!=null){ padUI.bsp=+d.bsp; render(); return; }
   if(d.dobreed){ padUI.menu=null; send('act',{m:0,a:'breed',sp:padUI.bsp,p:padUI.bp||[0,1]}); padUI.m=0; return; }
+  if(d.bswap){ padUI.bp=[padUI.bp[1],padUI.bp[0]]; padUI.bsp=null; render(); return; }
   if(d.bpick!=null){ const i=+d.bpick; if(!padUI.bp.includes(i)) padUI.bp=[padUI.bp[1],i]; render(); return; }
   // 冒険バトル
   if(d.acmd){ advCmd(d.acmd); return; }
