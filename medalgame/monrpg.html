@@ -66,6 +66,7 @@ img.px,canvas{image-rendering:pixelated;image-rendering:crisp-edges}
 @keyframes shake{0%,100%{transform:rotate(0)}25%{transform:rotate(-12deg)}75%{transform:rotate(12deg)}}
 @keyframes pop{0%{transform:scale(.2);opacity:0}80%{transform:scale(1.1)}100%{transform:scale(1);opacity:1}}
 .dmgY{color:#ffd24a}.dmgR{color:#ff6a5a}.ko{color:#f4c542}.kod{color:#ff6a5a}.heal{color:#7cf08a}.lvup{color:#7fd8ff}
+.stup{display:inline-grid;vertical-align:top;grid-template-columns:repeat(3,auto);gap:0 16px;justify-content:start;font-size:15px;line-height:1.4;margin:2px 0 4px 12px;padding:4px 10px;border-left:3px solid #7fd8ff;background:rgba(127,216,255,.08)}.stup>.sub:first-child{grid-column:1/-1;font-size:13px}
 </style>
 </head>
 <body>
@@ -836,7 +837,7 @@ function uName(s,i){const u=BT.sides[s][i];if(!u)return '?';return (BT.kind==='p
 function fmt(t){return t.replace(/\u0003(\d)(\d)\|(\d+)\u0004/g,(m,s,i,v)=>(+s===BT.my?uName(+s,+i)+'は <span class="dmgR">'+v+'のダメージを うけた！</span>':uName(+s,+i)+'に <span class="dmgY">'+v+'のダメージを あたえた！</span>'))
   .replace(/\u0005(\d)(\d)\u0006/g,(m,s,i)=>(+s===BT.my?'<span class="kod">'+uName(+s,+i)+'は たおれた！</span>':'<span class="ko">'+uName(+s,+i)+'を たおした！</span>'))
   .replace(/\u0001(\d)(\d)\u0002/g,(m,s,i)=>uName(+s,+i)).replace(/(HPが \d+回復(した)?)/g,'<span class="heal">$1</span>');}
-function logLine(t){const e=$('bMsg');const lines=(e.dataset.l?JSON.parse(e.dataset.l):[]);lines.push(fmt(t));while(lines.length>8)lines.shift();e.dataset.l=JSON.stringify(lines);e.innerHTML=lines.join('<br>');e.scrollTop=e.scrollHeight;}
+function logLine(t){const e=$('bMsg');const lines=(e.dataset.l?JSON.parse(e.dataset.l):[]);lines.push(fmt(t));while(lines.length>(BT&&BT.phase==='result'?20:8))lines.shift();e.dataset.l=JSON.stringify(lines);e.innerHTML=lines.join('<br>');e.scrollTop=e.scrollHeight;}
 function mySide(){return BT.sides[BT.my];}
 function foeSide(){return BT.sides[1-BT.my];}
 function renderBattle(){
@@ -994,9 +995,9 @@ function endBattle(res,data){
     const tot=foeSide().reduce((a,u)=>a+Math.round(6*u.lv*RANKF[u.rank]*(u.boss?6:1)),0);
     const al=mySide().filter(u=>u.hp>0);const each=Math.ceil(tot/Math.max(1,al.length));
     lines.push('<span class="ko">戦いに 勝った！</span><br>それぞれ 経験値 '+each+' を 手に入れた。');
-    al.forEach(u=>{const m=monById(u.uid);if(!m||m.lv>=capOf(m))return;m.exp+=each;let up=false;const sk0=skillsOf(m.sp,m.lv,m.inh);
+    al.forEach(u=>{const m=monById(u.uid);if(!m||m.lv>=capOf(m))return;m.exp+=each;let up=false;const sk0=skillsOf(m.sp,m.lv,m.inh),st0=stats(m.sp,m.lv,m.plus),lv0=m.lv;
       while(m.lv<capOf(m)&&m.exp>=expNext(m.lv)){m.exp-=expNext(m.lv);const o=stats(m.sp,m.lv,m.plus);m.lv++;const n=stats(m.sp,m.lv,m.plus);m.hp+=n.mhp-o.mhp;m.mp+=n.mmp-o.mmp;up=true;}
-      if(up){lines.push('<span class="lvup">'+m.sp+'は レベル'+m.lv+'に あがった！</span>');const ev=[];checkEvo(m,ev);ev.forEach(t=>lines.push(t));
+      if(up){lines.push('<span class="lvup">'+m.sp+'は レベル'+m.lv+'に あがった！</span>');const ev=[];checkEvo(m,ev);ev.forEach(t=>lines.push(t));lines.push(statUp(st0,stats(m.sp,m.lv,m.plus),lv0,m.lv));
         skillsOf(m.sp,m.lv,m.inh).filter(k=>!sk0.includes(k)).forEach(k=>lines.push('<span class="lvup">'+m.sp+'は '+SK[k].n+'を おぼえた！</span>'));}});
     btn=['マップへもどる','toMap()'];
   }
@@ -1010,6 +1011,11 @@ function endBattle(res,data){
     btn=['町へもどる',"leaveBattle();goTown('全滅して 町へもどされた……')"];}
   save();showResult(lines,btn);
 }
+// レベルアップで どれだけ上がったか（前 → 後 と ふえた分）
+const STUP=[['mhp','HP'],['mmp','MP'],['atk','こうげき'],['def','まもり'],['agi','すばやさ'],['int','かしこさ']];
+function statUp(a,b,l0,l1){
+  return `<div class="stup"><div class="sub">Lv${l0} → Lv${l1}</div>`+STUP.map(([k,n])=>{const d=b[k]-a[k];
+    return `<div><span class="sub">${n}</span> ${a[k]}→${b[k]} <b style="color:${d>0?'#7cf08a':d<0?'#ff6a5a':'#888'}">${d>0?'+':''}${d}</b></div>`;}).join('')+'</div>';}
 function refreshUnits(){mySide().forEach(u=>{const m=monById(u.uid);if(!m)return;const st=stats(m.sp,m.lv,m.plus);Object.assign(u,{sp:m.sp,name:m.sp,lv:m.lv,hp:m.hp,mp:m.mp,mhp:st.mhp,mmp:st.mmp});});}
 function showResult(lines,btn){
   BT.phase='result';if(!BT.arena)refreshUnits();renderBattle();$('bCmd').innerHTML='<div class="sub" style="font-size:18px">……</div>';
