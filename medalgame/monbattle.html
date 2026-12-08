@@ -125,6 +125,9 @@ table.t td,table.t th{border:1px solid #333;padding:6px;text-align:center}
 .tag{display:inline-block;border:1px solid #666;border-radius:4px;padding:0 5px;font-size:12px;margin-left:4px}
 @media (max-width:700px){.msg{font-size:18px}.field{min-height:260px}.grid4{gap:4px}.st{font-size:13px;padding:4px 6px}}
 /* 進化の演出（生徒のiPad） */
+[data-pm]{touch-action:manipulation;-webkit-user-select:none;user-select:none}
+#mdetail{position:fixed;inset:0;z-index:9000;background:rgba(0,0,0,.78);display:flex;align-items:flex-start;justify-content:center;overflow-y:auto;padding:16px}
+#mdetail .box{width:min(720px,100%);background:#0b0b16;border:3px solid #fff;border-radius:10px;box-shadow:0 0 0 3px #000;padding:14px}
 #evofx{position:fixed;inset:0;z-index:9999;background:radial-gradient(circle at 50% 45%,#2a1d4a 0%,#05030c 70%);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;overflow:hidden;animation:evoIn .4s ease-out}
 #evofx .stage{position:relative;width:min(70vw,360px);height:min(70vw,360px)}
 #evofx .stage img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
@@ -1348,7 +1351,7 @@ function monCard(m,i,sel){
    +(m.st<2?'<div style="font-size:11px;color:#bbb">いまの すがたの 上限：HP'+STAGE_CAP[m.st].hp+'・MP'+STAGE_CAP[m.st].mp+'・ほか'+STAGE_CAP[m.st].atk+'（しんかすると 上がる）</div>':'')
    +'<div style="font-size:12px;margin-top:3px">つかれ '+fat+'　'+(m.inj?'<span class="r">けが（休むあと'+m.inj+'回）</span>':'')+'</div>'
    +'<div style="font-size:12px" class="muted">技：'+m.skills.map(k=>SKILLS[k].n+(SKILLS[k].lv?['','Ⅰ','Ⅱ','Ⅲ'][SKILLS[k].lv]:'')).join('・')+'</div>'
-   +'<div style="font-size:12px;color:#c9b6ff">おぼえられる：'+famOf(m).map(f=>FAM[f].n).join('・')+'</div>'+resLine(m)+'</div></div></div>';
+   +'<div style="font-size:12px;color:#c9b6ff">おぼえられる：'+famOf(m).map(f=>FAM[f].n).join('・')+'</div>'+resLine(m)+'<div class="muted" style="font-size:11px;margin-top:3px">ダブルタップで くわしく（技の せつめい）</div></div></div></div>';
 }
 function padMonList(s,selectable){ return '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:10px;margin-top:10px">'+s.mons.map((m,i)=>monCard(m,i,selectable&&padUI.m===i)).join('')+'</div>'; }
 function namePanel(s){
@@ -1409,7 +1412,38 @@ function breedPanel(s){
 function statHelp(){
   return '<div class="w" style="padding:10px 12px;margin-top:6px">'+STAT_KEYS.map(k=>'<div style="display:grid;grid-template-columns:80px 1fr;gap:8px;font-size:15px;padding:3px 0;border-bottom:1px dashed #ffffff22"><span style="color:'+STAT_COL[k]+'">'+STAT_JP[k]+'</span><span>'+STAT_DESC[k].l+'</span></div>').join('')+'</div>';
 }
+// モンスターのくわしい画面（育成中にカードをダブルタップ）
+function monDetail(m){
+  const sk=k=>SKILLS[k].n+(SKILLS[k].lv?['','Ⅰ','Ⅱ','Ⅲ'][SKILLS[k].lv]:'');
+  const nx=m.st<2?EVO[m.st]:null;
+  const stats=STAT_KEYS.map(k=>'<div style="display:grid;grid-template-columns:76px 1fr 64px;gap:8px;align-items:center;font-size:15px;padding:2px 0"><span style="color:'+STAT_COL[k]+'">'+STAT_JP[k]+'</span>'+barHtml(m.s[k],CAP[k],STAT_COL[k])+'<span'+(m.s[k]>=capOf(m,k)?' class="y"':'')+'>'+m.s[k]+(m.s[k]>=capOf(m,k)?' MAX':'')+'</span></div><div class="muted" style="font-size:11px;margin:-2px 0 3px 84px">'+STAT_DESC[k].s+'</div>').join('');
+  // 技は「とくぎ・じゅもん・回復とサポート」の折りたたみ（タップでひらく）
+  const op=padUI.dOpen||(padUI.dOpen={});
+  const grp=[['phys','とくぎ','#ffb347',k=>SKILLS[k].k==='phys'],['spell','じゅもん','#7ab8ff',k=>SKILLS[k].k==='spell'],['etc','回復・サポート','#7fe0a0',k=>!['phys','spell'].includes(SKILLS[k].k)]];
+  const skills=grp.map(([id,nm,col,f])=>{ const ks=m.skills.filter(f); const on=!!op[id]&&ks.length>0;
+    let g='<button data-dsec="'+id+'"'+(ks.length?'':' disabled')+' style="width:100%;margin-top:6px;display:flex;justify-content:space-between;align-items:center;gap:8px;text-align:left;font-size:17px;padding:10px 12px;border-color:'+col+';background:'+col+(on?'33':'14')+'">'
+      +'<span>'+(on?'▼':'▶')+' '+nm+'（'+ks.length+'）</span><span style="font-size:12px;color:#ddd;flex:1;text-align:right;overflow:hidden;white-space:nowrap;text-overflow:ellipsis">'+(ks.length?ks.map(sk).join('・'):'まだ ありません')+'</span></button>';
+    if(on) g+=ks.map(k=>{ const S=SKILLS[k]; return '<div style="padding:8px 10px;margin:4px 0 0 14px;border-left:4px solid '+col+';border-radius:4px;background:#ffffff08"><div style="font-size:16px">'+sk(k)+' <span class="muted" style="font-size:13px">（MP '+S.mp+'）</span></div><div style="font-size:13px;line-height:1.6;margin-top:2px">'+esc(skillDesc(k)).replace(/\n/g,'<br>')+'</div></div>'; }).join('');
+    return g; }).join('');
+  return '<div id="mdetail" data-mdclose="1"><div class="box">'
+   +'<div class="row" style="justify-content:space-between;align-items:flex-start"><div class="row" style="gap:12px;align-items:center"><img src="'+imgOf(m.sp,m.st)+'" alt="" style="width:150px;height:130px;object-fit:contain"><div><div style="font-size:'+nameFs(monName(m),24,300)+'px">'+esc(monName(m))+'</div>'
+   +(m.nick?'<div class="muted" style="font-size:13px">'+esc(speciesName(m))+'</div>':'')
+   +'<div style="font-size:13px">育ち '+m.g+(nx?'（次の進化 '+nx+'）':'（最終の姿）')+(m.gen?'　配合'+m.gen+'代目':'')+'</div>'
+   +'<div style="font-size:13px">つかれ '+m.fat+(m.inj?'　<span class="r">けが（休むあと'+m.inj+'回）</span>':'')+'</div></div></div>'
+   +'<button class="sm" data-mdclose="1">とじる</button></div>'
+   +'<div style="font-size:18px;margin-top:10px">のうりょく</div>'+stats
+   +'<div style="font-size:18px;margin-top:10px">つかえる 技（'+m.skills.length+'）<span class="muted" style="font-size:12px">　タップで ひらく</span></div>'+skills
+   +'<div style="font-size:14px;color:#c9b6ff;margin-top:10px">これから おぼえられる 技の なかま：'+famOf(m).map(f=>FAM[f].n).join('・')+'</div>'
+   +'<div class="muted" style="font-size:12px">（いやしのひかり・まもりのひかりは だれでも おぼえられる）</div>'
+   +resLine(m)
+   +'<div class="row" style="margin-top:12px;justify-content:center"><button data-mdclose="1">とじる</button></div></div></div>';
+}
 function padTrain(s){
+  const dm=padUI.detail!=null&&s.mons[padUI.detail]&&!s.adv?monDetail(s.mons[padUI.detail]):'';
+  if(!dm) padUI.detail=null;
+  return dm+padTrain0(s);
+}
+function padTrain0(s){
   if(padUI.m>=s.mons.length) padUI.m=0;
   if(s.adv) return advPanel(s);
   const np=namePanel(s); if(np) return np+padMonList(s,false);
@@ -1689,7 +1723,7 @@ function render(){
   window.scrollTo(0,sy);
 }
 document.addEventListener('click',e=>{
-  const t=e.target.closest('[data-pickg],[data-evo],[data-help],[data-bsp],[data-dobreed],[data-prac],[data-doname],[data-noname],[data-view],[data-h],[data-cfg],[data-absent],[data-move],[data-login],[data-logout],[data-sound],[data-pm],[data-act],[data-stat],[data-menu],[data-egg],[data-pmon],[data-tac],[data-pos],[data-ready],[data-bside],[data-bamt],[data-dobet],[data-cmd],[data-sk],[data-tgt],[data-bpick],[data-acmd],[data-ask],[data-atgt],[data-aback],[data-arun],[data-aauto],[data-askip],[data-aclose]');
+  const t=e.target.closest('[data-pickg],[data-evo],[data-help],[data-bsp],[data-dobreed],[data-prac],[data-doname],[data-noname],[data-view],[data-h],[data-cfg],[data-absent],[data-move],[data-login],[data-logout],[data-sound],[data-pm],[data-act],[data-stat],[data-menu],[data-egg],[data-pmon],[data-tac],[data-pos],[data-ready],[data-bside],[data-bamt],[data-dobet],[data-cmd],[data-sk],[data-tgt],[data-bpick],[data-acmd],[data-ask],[data-atgt],[data-aback],[data-arun],[data-aauto],[data-askip],[data-aclose],[data-mdclose],[data-dsec]');
   if(!t) return; const d=t.dataset;
   if(d.view){ VIEW=d.view; if(VIEW==='pad'&&!ME){ ME=S.students[0].id; handle(ME,'claim'); } padMsg=''; render(); return; }
   if(d.sound){ soundOn=!soundOn; ac()&&AC.resume&&AC.resume(); if(soundOn){ playBgm(bgmForPhase()); try{ SND.coin(); }catch(e){} } else stopBgm(); render(); return; }
@@ -1718,7 +1752,11 @@ document.addEventListener('click',e=>{
   if(d.evo!=null){ send('evopick',{m:+d.evo,k:d.k}); return; }
   if(d.doname!=null){ const v=(document.querySelector('[data-name="'+d.doname+'"]')||{}).value||''; padUI.nameDraft=''; send('rename',{m:+d.doname,name:v}); return; }
   if(d.noname!=null){ padUI.nameDraft=''; send('rename',{m:+d.noname,name:''}); return; }
-  if(d.pm!=null && S.phase==='train'){ padUI.m=+d.pm; padUI.menu=null; render(); return; }
+  if(d.dsec){ const o=padUI.dOpen||(padUI.dOpen={}); o[d.dsec]=!o[d.dsec]; render(); return; }
+  if(d.mdclose){ if(e.target.closest('.box')&&!e.target.closest('button[data-mdclose]')) return; padUI.detail=null; render(); return; }
+  if(d.pm!=null && S.phase==='train'){ const i=+d.pm, now=Date.now(), lt=padUI.lastTap;
+    if(lt&&lt.i===i&&now-lt.t<450){ padUI.lastTap=null; padUI.detail=i; render(); return; }
+    padUI.lastTap={i,t:now}; padUI.m=i; padUI.menu=null; render(); return; }
   if(d.pm!=null && S.phase==='party'){ send('party',{m:+d.pm,ready:false}); return; }
   if(d.help){ padUI.help=!padUI.help; render(); return; }
   if(d.bsp!=null){ padUI.bsp=+d.bsp; render(); return; }
