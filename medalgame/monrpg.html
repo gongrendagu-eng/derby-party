@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
-<title>メダルモンスターズ 試作v2.1</title>
-<meta name="claude:search" content="教室用のモンスター育成RPGの試作。町からダンジョンへ入り、マップを歩いて野生のモンスターと戦い、メダルでスカウトして仲間を増やす。ドット絵風の画面で、同じブラウザの別タブどうしならプレイヤー対戦も試せる。ドラクエモンスターズ風・ポケモン風のゲーム。">
+<title>メダルモンスターズ</title>
+<meta name="claude:search" content="教室用のモンスター育成RPG。町からダンジョンへ入り、マップを歩いて野生のモンスターと戦い、メダルでスカウトして仲間を増やす。タマゴ・配合・闘技場もあり、ドット絵風の画面で友達とプレイヤー対戦もできる。ドラクエモンスターズ風・ポケモン風のゲーム。">
 <link href="https://fonts.googleapis.com/css2?family=DotGothic16&display=swap" rel="stylesheet">
 <style>
 html,body.hostmode{overflow:auto;background:#0f1226;color:#eee;user-select:text;-webkit-user-select:text}
@@ -117,7 +117,7 @@ img.px,canvas{image-rendering:pixelated;image-rendering:crisp-edges}
       <button class="btn fac" onclick="openBreed()"><b><img class="px" data-ic="ring" style="width:28px;height:28px;vertical-align:-5px"> 配合所</b><span class="sub">2体から新しい仲間</span><span class="gold">200枚</span></button>
       <button class="btn fac" onclick="openArena()"><b><img class="px" data-ic="crown" style="width:28px;height:28px;vertical-align:-5px"> 闘技場</b><span class="sub">友達と対戦・賭け</span><span class="gold">賭け 0〜500枚</span></button>
       <button class="btn fac" onclick="openRanch()"><b>牧場</b><span class="sub">モンスターを見る</span><span class="gold">広げる 200枚</span></button>
-      <div id="tDbg" style="grid-column:span 3;display:flex;gap:8px;flex-wrap:wrap;align-items:center"><span class="sub" style="font-size:14px">試作用：</span>
+      <div id="tDbg" style="grid-column:span 3;display:flex;gap:8px;flex-wrap:wrap;align-items:center"><span class="sub" style="font-size:14px">テスト用：</span>
         <button class="btn dbg" onclick="dbg('med')">+1000枚</button><button class="btn dbg" onclick="dbg('open')">全部の場所を開く</button><button class="btn dbg" onclick="dbg('lv')">パーティLv+5</button><button class="btn dbg" onclick="dbg('reset')">データを消す</button></div>
     </div>
   </div>
@@ -333,7 +333,7 @@ const ME=myId();
 function save(){if(MODE==='pad'){netSave();return;}if(MODE==='host')return;store.set('mr.save',JSON.stringify(P));}
 function load(){try{const j=store.get('mr.save');if(j)P=JSON.parse(j);}catch(e){P=null}}
 // ===================== メダルの口座とのやりとり =====================
-// solo : このページだけで遊ぶ（試作・アーティファクト）
+// solo : このページだけで遊ぶ（mg-core.js がないとき）
 // pad  : iPad。メダルは先生のPCの口座（このゲームへの持ちこみ）。買い物・袋・セーブは先生のPCに申請する
 // host : 先生のPC。値段の計算・宝箱やボスの確認・冒険の袋・セーブを受けもつ
 const MODE=typeof MG==='undefined'?'solo':(MG.qs.get('mg')?'pad':'host');
@@ -461,7 +461,6 @@ function monCard(m,extra){const st=stats(m.sp,m.lv,m.plus),s=SP[m.sp];const r=m.
 function inn(){
   spend('inn',INN,{},()=>{P.mons.forEach(m=>{const st=stats(m.sp,m.lv,m.plus);m.hp=st.mhp;m.mp=st.mmp;m.poison=false;});save();renderTown('宿屋「ゆっくり休んでいきな」<br>みんな 元気になった！（'+INN+'枚）');});
 }
-function soon(n,v){modal(`<h2>${n}</h2><div style="font-size:20px;line-height:1.7">${n}は 試作の ${v} で作ります。</div><div style="margin-top:16px"><button class="btn" onclick="closeModal()">とじる</button></div>`);}
 function openShop(field){
   const rows=Object.entries(ITEMS).map(([k,it])=>`<div class="row" style="justify-content:space-between;padding:8px 0;border-bottom:1px solid #333"><div><div style="font-size:21px">${ic(k,28)} ${it.n} <span class="sub" style="font-size:15px">持っている ${P.items[k]||0}</span></div><div class="sub" style="font-size:15px">${it.d}</div></div><button class="btn" onclick="buy('${k}')">${it.price}枚で買う</button></div>`).join('');
   modal(`<h2>道具屋　<span class="gold" style="font-size:20px">持ちこみ ${P.med.toLocaleString()}枚</span></h2>${rows}<div style="margin-top:16px"><button class="btn" onclick="closeModal();renderTown()">とじる</button></div>`);
@@ -548,7 +547,7 @@ function dbg(k){
   if(k==='open')AREA_ORDER.forEach(a=>P.open[a]=1);
   if(k==='lv')partyMons().forEach(m=>{m.lv=Math.min(capOf(m),m.lv+5);m.exp=0;checkEvo(m,[]);const st=stats(m.sp,m.lv,m.plus);m.hp=st.mhp;m.mp=st.mmp;});
   if(k==='reset'){modal(`<h2>データを消す</h2><div style="font-size:20px">このタブのデータを消して、最初からにしますか？</div><div class="row" style="margin-top:16px"><button class="btn" onclick="store.del('mr.save');location.reload()">消す</button><button class="btn" onclick="closeModal()">やめる</button></div>`);return;}
-  save();renderTown('（試作用の操作をしました）');
+  save();renderTown('（テスト用の操作をしました）');
 }
 function checkEvo(m,log){const s=SP[m.sp];if(s.evo&&m.lv>=EVO_LV[s.rank]){const old=m.sp;m.sp=s.evo;log.push(`おや？ ${old}の ようすが……！<br>${old}は <span class="gold">${m.sp}</span>に 進化した！`);checkEvo(m,log);}}
 
@@ -1172,7 +1171,7 @@ function showResult(lines,btn){
 function leaveBattle(){BT=null;pvpPending=null;}
 function toMap(){leaveBattle();show('sDun');renderDun();$('dMsg').innerHTML='戦いが 終わった。';D.safe=3;sendPos();}
 
-// ===================== プレイヤー戦（同じPCの別タブどうし：試作） =====================
+// ===================== プレイヤー戦（iPadどうし。単体のページでは同じブラウザの別タブどうし） =====================
 const others={};
 let bc=null;if(MODE==='solo'){try{bc=new BroadcastChannel('mr-proto-v1');}catch(e){}}
 function bsend(o){o.from=ME;o.ts=Date.now();if(MODE==='pad'){netSend(o);return;}try{bc&&bc.postMessage(o);}catch(e){}}
