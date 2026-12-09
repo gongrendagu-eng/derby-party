@@ -848,7 +848,7 @@ function encounterFx(kind,mid,done){
   encBusy=true;box.classList.add('on');g.clearRect(0,0,1080,810);
   const boss=kind==='boss',pvp=kind==='pvp';
   const col=boss?'#ff2a2a':pvp?'#9fd0ff':'#ffffff',flashes=boss?3:2;
-  if(boss){const sc=document.querySelector('.scr.on');if(sc){sc.classList.remove('encShake');void sc.offsetWidth;sc.classList.add('encShake');}}
+  if(boss){const sc=document.querySelector('.scr.on');if(sc)restart(sc,'encShake');}
   let n=0;fl.style.background=col;
   const flash=()=>{fl.style.transition='none';fl.style.opacity='.85';setTimeout(()=>{fl.style.transition='opacity .12s';fl.style.opacity='0';},70);
     if(++n<flashes)setTimeout(flash,190);else setTimeout(wipe,230);};
