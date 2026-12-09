@@ -113,7 +113,7 @@ img.px,canvas{image-rendering:pixelated;image-rendering:crisp-edges}
       <button class="btn" style="grid-column:span 3;display:flex;align-items:center;justify-content:space-between;background:#7a2a1a;border-color:#f4c542;padding:18px 24px" onclick="openAdventure()"><span style="font-size:32px">冒険に出る</span><span style="font-size:16px;color:#ffe08a" id="tOpen"></span></button>
       <button class="btn fac" onclick="inn()"><b>宿屋</b><span class="sub">全回復（牧場の子も）</span><span class="gold">50枚</span></button>
       <button class="btn fac" onclick="openShop()"><b><img class="px" data-ic="herb" style="width:28px;height:28px;vertical-align:-5px"> 道具屋</b><span class="sub">やくそう・どくけし草・つばさ</span><span class="gold">30枚〜</span></button>
-      <button class="btn fac" onclick="openEgg()"><b><img class="px" data-ic="egg" style="width:28px;height:28px;vertical-align:-5px"><img class="px" data-ic="egg2" style="width:28px;height:28px;vertical-align:-5px"> タマゴ屋</b><span class="sub">ふつう／金のタマゴ</span><span class="gold">500／2000枚</span></button>
+      <button class="btn fac" onclick="openEgg()"><b><img class="px" data-ic="egg" style="width:28px;height:28px;vertical-align:-5px"> タマゴ屋</b><span class="sub">ふつうのタマゴ</span><span class="gold">1000枚</span></button>
       <button class="btn fac" onclick="openBreed()"><b><img class="px" data-ic="ring" style="width:28px;height:28px;vertical-align:-5px"> 配合所</b><span class="sub">2体から新しい仲間</span><span class="gold">200枚</span></button>
       <button class="btn fac" onclick="openArena()"><b><img class="px" data-ic="crown" style="width:28px;height:28px;vertical-align:-5px"> 闘技場</b><span class="sub">友達と対戦・賭け</span><span class="gold">賭け 0〜500枚</span></button>
       <button class="btn fac" onclick="openRanch()"><b>牧場</b><span class="sub">モンスターを見る</span><span class="gold">広げる 200枚</span></button>
@@ -186,7 +186,7 @@ const RANKG={F:.06,E:.065,D:.07,C:.075,B:.08,A:.085,S:.09};
 const SCOUT_COST={F:10,E:20,D:40,C:70,B:120,A:200};
 const SCOUT_BASE={F:.5,E:.4,D:.3,C:.22,B:.15,A:.08};
 const LVCAP=50;
-const INN=50,EGG_N=500,EGG_G=2000,BREED=200,BREED_A=800,RANCH_ADD=200;
+const INN=50,EGG_N=1000,EGG_G=2000,BREED=200,BREED_A=800,RANCH_ADD=200;
 const RANKS='FEDCBAS';
 const FAM={
  beast:{n:'けもの',m:[1.1,.6,1.1,.9,1.1,.7],sk:[[1,'slash'],[8,'double'],[18,'smash']]},
@@ -481,15 +481,15 @@ function expandRanch(){spend('ranch',RANCH_ADD,{},()=>{P.ranchMax=ranchMax()+4;s
 function askRelease(uid){const m=monById(uid);modal(`<h2>わかれる</h2><div class="row" style="gap:14px"><div class="icon"><img class="px" src="${spriteURL(m.sp)}"></div><div style="font-size:20px;line-height:1.7">${m.sp}（Lv${m.lv}）と わかれますか？<br><span class="red" style="font-size:16px">わかれた仲間は もどってこない。</span></div></div><div class="row" style="margin-top:16px"><button class="btn" onclick="release(${uid})">わかれる</button><button class="btn" onclick="openRanch()">やめる</button></div>`);}
 function release(uid){const m=monById(uid);P.mons=P.mons.filter(x=>x.uid!==uid);P.party=P.party.filter(x=>x!==uid);save();openRanch();renderTown(m.sp+'は 野生に かえっていった……');}
 // ---------- タマゴ屋 ----------
-const EGGS={n:{n:'ふつうのタマゴ',ic:'egg',price:()=>EGG_N,w:{F:.6,E:.3,D:.1},d:'F〜Dランクのモンスターが生まれる'},g:{n:'金のタマゴ',ic:'egg2',price:()=>EGG_G,w:{D:.5,C:.35,B:.14,A:.01},d:'D〜Bランク（ごくまれにAランク）が生まれる'}};
+const EGGS={n:{n:'ふつうのタマゴ',ic:'egg',price:()=>EGG_N,w:{F:.6,E:.3,D:.1},d:'F〜Dランクのモンスターが生まれる'},g:{off:true/* 12-09 とりあえず売らない（off を消すと もどる） */,n:'金のタマゴ',ic:'egg2',price:()=>EGG_G,w:{D:.5,C:.35,B:.14,A:.01},d:'D〜Bランク（ごくまれにAランク）が生まれる'}};
 function openEgg(){
   const full=P.mons.length>=ranchMax();
-  const rows=Object.entries(EGGS).map(([k,e])=>`<div class="row" style="justify-content:space-between;padding:10px 0;border-bottom:1px solid #333"><div class="row">${ic(e.ic,44)}<div><div style="font-size:22px">${e.n}</div><div class="sub" style="font-size:15px">${e.d}</div></div></div><button class="btn" ${full||P.med<e.price()?'disabled':''} onclick="buyEgg('${k}')">${e.price()}枚で買う</button></div>`).join('');
+  const rows=Object.entries(EGGS).filter(([k,e])=>!e.off).map(([k,e])=>`<div class="row" style="justify-content:space-between;padding:10px 0;border-bottom:1px solid #333"><div class="row">${ic(e.ic,44)}<div><div style="font-size:22px">${e.n}</div><div class="sub" style="font-size:15px">${e.d}</div></div></div><button class="btn" ${full||P.med<e.price()?'disabled':''} onclick="buyEgg('${k}')">${e.price()}枚で買う</button></div>`).join('');
   modal(`<h2>タマゴ屋　<span class="gold" style="font-size:20px">持ちこみ ${P.med.toLocaleString()}枚</span></h2><div class="sub" style="font-size:16px;margin-bottom:6px">生まれたモンスターは Lv1。牧場 ${P.mons.length}/${ranchMax()}体${full?'　<span class="red">牧場がいっぱい（広げるか、わかれる）</span>':''}</div>${rows}<div style="margin-top:16px"><button class="btn" onclick="closeModal();renderTown()">とじる</button></div>`);
 }
 function pickW(w){let r=R(),acc=0;for(const k in w){acc+=w[k];if(r<acc)return k;}return Object.keys(w)[0];}
 function eggPool(rank){return SPL.filter(a=>a[2]===rank&&!(a[5]&&a[5].boss)).map(a=>a[0]).filter(n=>rank==='A'?true:SP[n].rank!=='A');}
-function buyEgg(k){const e=EGGS[k];if(P.med<e.price()||P.mons.length>=ranchMax())return;spend('egg',e.price(),{e:k},d=>{
+function buyEgg(k){const e=EGGS[k];if(!e||e.off||P.med<e.price()||P.mons.length>=ranchMax())return;spend('egg',e.price(),{e:k},d=>{
   const sp=SP[d.sp]?d.sp:pick(eggPool(pickW(e.w)));const m=newMon(sp,1);P.mons.push(m);if(P.party.length<3)P.party.push(m.uid);save();
   modal(`<h2>${e.n}</h2><div style="display:flex;flex-direction:column;align-items:center;gap:12px;padding:10px"><div id="eggBox" style="animation:shake .25s 6">${ic(e.ic,120)}</div><div id="eggTxt" style="font-size:22px">……タマゴが ゆれている！</div></div><div style="margin-top:8px;text-align:center"><button class="btn" id="eggOk" style="visibility:hidden" onclick="openEgg();renderTown()">OK</button></div>`);
   setTimeout(()=>{const b=$('eggBox');if(!b)return;b.style.animation='';b.innerHTML=`<img class="px" src="${spriteURL(sp)}" style="width:160px;height:160px">`;
@@ -1424,7 +1424,7 @@ function hostOp(sid,r){return hlock(async()=>{
   if(t==='g:pay'){const k=r.k,d={};let price=0;
     if(k==='inn')price=INN;
     else if(k==='item'){const it=ITEMS[r.it];if(!it)return {ok:false,msg:'その道具はありません'};price=it.price;}
-    else if(k==='egg'){const e=EGGS[r.e];if(!e)return {ok:false,msg:'そのタマゴはありません'};price=e.price();d.sp=pick(eggPool(pickW(e.w)));}
+    else if(k==='egg'){const e=EGGS[r.e];if(!e||e.off)return {ok:false,msg:'そのタマゴはありません'};price=e.price();d.sp=pick(eggPool(pickW(e.w)));}
     else if(k==='breed'){if(!SP[r.a]||!SP[r.b])return {ok:false,msg:'配合できません'};price=breedCost({sp:r.a},{sp:r.b});}
     else if(k==='ranch')price=RANCH_ADD;
     else if(k==='enter'){const A=AREAS[r.a];if(!A)return {ok:false,msg:'その場所はありません'};price=A.fee;}
