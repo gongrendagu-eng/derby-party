@@ -251,7 +251,7 @@ if(MG.qs.get('mg')) padMain(); else adminMain();
    先生のPC:管理画面
    ========================================================= */
 let HOST=null;
-const A={tab:'roster',cls:'',q:'',paste:'',rows:[],over:false,cl:{cls:null,sel:{},med:'same',n:100,paste:'',mul:2,games:5,clean:4,view:'',seq:['roulettepark'],tday:'',div:+(localStorage.getItem('mg.typ.div')||2)}};
+const A={tab:'roster',cls:'',q:'',paste:'',rows:[],over:false,cl:{cls:null,sel:{},med:'same',n:100,paste:'',mul:2,games:5,clean:4,view:'',seq:['roulettepark'],gr:0,cg:1,tday:'',div:+(localStorage.getItem('mg.typ.div')||2)}};
 // 朝のタイピングの記録(mg/s_/typ/<日付>/<学籍番号> = {st,n,...})
 let TYP={};
 const typDays=()=>Object.keys(TYP).filter(k=>/^\d{8}$/.test(k)).sort().reverse();
@@ -535,13 +535,13 @@ function renderClean(b){
   const chosen=people.filter(p=>C.sel[p.sid]&&!busy(p.sid)).map(p=>p.sid);
   const {m,sc}=clMedals(chosen), noScore=chosen.filter(s=>m[s]==null), low=chosen.filter(s=>m[s]!=null&&m[s]<10), seated=chosen.filter(s=>acc[s].seat);
   const ses=act.map(c=>{ const n=Object.keys(c.m||{}).length;
-    return `<div class="ses"><b>${esc(MG.cleanLabel(c))}</b><span>${esc(c.cls||'')} ・ ${n}人 ・ ${MG.cleanSeq(c).includes('roulettepark')?`ルーレット${c.games}ゲーム ・ `:''}掃除 ${c.clean}人${c.room?` ・ ルーム ${esc(c.room)}`:''}</span>
+    return `<div class="ses"><b>${esc(MG.cleanLabel(c))}</b><span>${esc(c.cls||'')} ・ ${n}人 ・ ${MG.cleanSeq(c).includes('roulettepark')?`ルーレット${c.games}ゲーム ・ `:''}${c.gr?`<b style="color:#9a6b00">特別版(グループの勝敗)</b> ・ 掃除 ${c.cg||1}グループ`:`掃除 ${c.clean}人`}${c.room?` ・ ルーム ${esc(c.room)}`:''}</span>
       <span class="st ${c.st==='done'?'done':c.st==='ready'?'ready':''}">${CL_ST[c.st]||c.st}</span><span class="sp"></span>
       ${c.st==='ready'||c.st==='playing'?`<a class="btn pri" href="${esc(cleanGameUrl(c))}" target="_blank" rel="noopener">${esc(clStage(c).n)}を開く</a>`:''}
       ${c.st==='ready'||c.st==='playing'?`<a class="btn" href="${esc(viewUrl({clean:c.id}))}" target="_blank" rel="noopener" title="別の教室のプロジェクター用。このURLを別のPCで開く">観戦画面</a>`:''}
       ${c.st==='ready'||c.st==='playing'?`<button class="btn" data-cg="${esc(c.id)}" style="border-color:#1f6f3a;color:#1f6f3a">メダルを配る</button>${MG.giftPending&&MG.giftPending(c).length?`<small class="st-err">配る待ち ${MG.giftPending(c).length}件(ゲームのタブが開くと配られます)</small>`:''}`:''}
       ${c.res?`<button class="btn gold" data-cv="${esc(c.id)}">結果と貯金</button>`:''}
-      ${c.st!=='banking'?`<button class="btn sm danger" data-cx="${esc(c.id)}">中止</button>`:''}</div>`; }).join('');
+      ${c.st!=='banking'?`<button class="btn sm danger" data-cx="${esc(c.id)}">中止</button>`:''}</div>${c.gr&&!c.res?grpLive(c):''}`; }).join('');
   b.innerHTML=`${ses}<div class="cl-wrap">
     <section class="box"><div class="tool"><label>1 クラス<select id="clCls">${cs.map(c=>`<option value="${esc(c)}"${c===C.cls?' selected':''}>${esc(c||'(クラスなし)')}(${accList().filter(a=>(a.c||'')===c).length}人)</option>`).join('')}</select></label>
       <button class="btn sm" id="clAll">全員を選ぶ</button><button class="btn sm" id="clOn" style="border-color:#1f6f3a;color:#1f6f3a">ログインしている人だけ</button><button class="btn sm" id="clNone">全員外す</button>
@@ -550,17 +550,20 @@ function renderClean(b){
       <div class="cl-grid" id="clGrid">${people.map(p=>{ const bz=busy(p.sid), sel=C.sel[p.sid]&&!bz;
         return `<label class="cl-p ${sel?'on':''} ${bz?'dis':''}"><input type="checkbox" data-sid="${esc(p.sid)}" ${sel?'checked':''} ${bz?'disabled':''}><span class="nm">${esc(p.n)}</span>${bz?'<small>掃除決め中</small>':p.seat?'<small>遊び中</small>':''}<span class="od ${on.has(p.sid)?'y':''}">●</span></label>`; }).join('')||'<p class="note">このクラスには誰もいません</p>'}</div></section>
     <section class="box cl-side"><b>3 設定</b>
+      <div class="fld">掃除の決め方<div class="seg"><button id="clGrM" aria-pressed="${!C.gr}">メダル(今まで通り)</button><button id="clGrG" aria-pressed="${!!C.gr}">グループの勝敗(特別版)</button></div></div>
+      ${C.gr?`<p class="note" style="color:#9a6b00"><b>特別版</b>:タワーバトルとモンスターバトルのグループの順位(1位4点・2位3点・3位2点・4位1点)を、全部の試合でたします。最後に「結果を出す」を押すと、合計が少ないグループが掃除です(同点はモンスターバトルの点が多いほうが上、それでも同じならくじ)。グループはモンスターバトルのグループ(固定)。エキシビションにした試合は数えません。欠席した人(参加にチェックがない人)は掃除から外します。ルーレットパークは使えません。</p>
+      <label class="fld">掃除するグループの数<select id="clCg">${[1,2,3].map(n=>`<option value="${n}"${+C.cg===n?' selected':''}>${n}グループ</option>`).join('')}</select></label>`:''}
       <div class="fld">ゲームの順番<small style="font-weight:400">(最後のゲームで掃除当番が決まる)</small>
         <ol class="cl-seq">${C.seq.map((g,i)=>`<li><span class="no">${i+1}</span><b>${esc(CLG[g].n)}</b>${i===C.seq.length-1?'<span class="last">掃除当番を決める</span>':''}<span class="sp"></span>
           <button class="btn sm" data-sup="${i}" ${i===0||g==='roulettepark'?'disabled':''} aria-label="上へ">↑</button><button class="btn sm" data-srm="${i}" aria-label="外す">×</button></li>`).join('')||'<li><small>ゲームを足してください</small></li>'}</ol>
-        <select id="clAdd"><option value="">+ ゲームを足す</option>${Object.keys(CLG).map(g=>`<option value="${g}" ${g==='roulettepark'&&C.seq.includes(g)?'disabled':''}>${esc(CLG[g].n)}</option>`).join('')}</select></div>
-      <p class="note">${!C.seq.length?'':C.seq[C.seq.length-1]==='roulettepark'?`${C.seq.length>1?'前のゲームで増やしたメダルを引き継いで、':''}最後のルーレットパークでメダルが少なかった人が掃除当番です。`:`最後の${esc(CLG[C.seq[C.seq.length-1]].n)}で、先生が「結果を出す」を押したときにメダルが少ない人から掃除当番になります(同じ枚数はくじ)。`}${C.seq.length>1?'途中のゲームは、先生が「〇〇へ進む」を押すと、そのときの枚数で次のゲームが始まります。':''}</p>
+        <select id="clAdd"><option value="">+ ゲームを足す</option>${Object.keys(CLG).map(g=>`<option value="${g}" ${g==='roulettepark'&&(C.seq.includes(g)||C.gr)?'disabled':''}>${esc(CLG[g].n)}</option>`).join('')}</select></div>
+      <p class="note">${C.gr?(C.seq.length?`最後の${esc(CLG[C.seq[C.seq.length-1]].n)}で「結果を出す」を押すと、グループの点数で掃除が決まります。`:''):!C.seq.length?'':C.seq[C.seq.length-1]==='roulettepark'?`${C.seq.length>1?'前のゲームで増やしたメダルを引き継いで、':''}最後のルーレットパークでメダルが少なかった人が掃除当番です。`:`最後の${esc(CLG[C.seq[C.seq.length-1]].n)}で、先生が「結果を出す」を押したときにメダルが少ない人から掃除当番になります(同じ枚数はくじ)。`}${C.seq.length>1?'途中のゲームは、先生が「〇〇へ進む」を押すと、そのときの枚数で次のゲームが始まります。':''}</p>
       <div class="fld">配るメダル<div class="seg"><button id="clSame" aria-pressed="${C.med==='same'}">全員同じ枚数</button><button id="clScore" aria-pressed="${C.med==='score'}">小テストの点数</button><button id="clTyp" aria-pressed="${C.med==='typing'}">朝のタイピング</button></div></div>
       ${C.med==='typing'?typHtml(chosen,m,noScore,acc):C.med==='same'?`<label class="fld">1人あたりの枚数<input id="clN" type="number" min="10" step="10" value="${esc(C.n)}"></label>`
         :`<label class="fld">点数を貼り付け(1行に「学籍番号 点数」か「名前 点数」)<textarea id="clPaste" rows="4" placeholder="2401001	85&#10;2401002	72">${esc(C.paste)}</textarea></label>
         <label class="fld" style="flex-direction:row;align-items:center;gap:8px">点数 ×<input id="clMul" type="number" min="0" step="0.5" value="${esc(C.mul)}" style="width:5em">枚 を配る</label>
         <p class="note">${Object.keys(sc.out).length}人分を読みました${sc.bad.length?`<br><span class="st-err">読めなかった行:${sc.bad.slice(0,3).map(esc).join('/')}${sc.bad.length>3?' ほか':''}</span>`:''}${noScore.length?`<br><span class="st-err">点数がない参加者 ${noScore.length}人:${noScore.slice(0,4).map(s=>esc(acc[s].n)).join('・')}${noScore.length>4?' ほか':''}(10枚にします)</span>`:''}</p>`}
-      <div class="grid2" style="grid-template-columns:1fr 1fr;gap:10px"><label class="fld">ルーレットのゲーム数<input id="clGames" type="number" min="1" max="10" value="${esc(C.games)}" ${C.seq.includes('roulettepark')?'':'disabled'}></label><label class="fld">掃除の人数<input id="clClean" type="number" min="1" max="20" value="${esc(C.clean)}"></label></div>
+      <div class="grid2" style="grid-template-columns:1fr 1fr;gap:10px"><label class="fld">ルーレットのゲーム数<input id="clGames" type="number" min="1" max="10" value="${esc(C.games)}" ${C.seq.includes('roulettepark')?'':'disabled'}></label><label class="fld">掃除の人数<input id="clClean" type="number" min="1" max="20" value="${esc(C.clean)}" ${C.gr?'disabled':''}></label></div>
       <p class="note">${low.length?`10枚未満になる ${low.length}人 は10枚にします。`:''}${seated.length?`フリーモードで遊んでいる ${seated.length}人 は、精算して貯金にもどしてから掃除決めに入ります。`:'フリーモードで遊んでいる参加者は、精算して貯金にもどしてから掃除決めに入ります。'}掃除決めのメダルは、この日だけのメダルです(貯金からは出しません)。</p>
       <button class="cl-go" id="clGo" ${chosen.length&&C.seq.length?'':'disabled'}>掃除決めをはじめる</button></section></div>
     ${renderCleanHist()}`;
@@ -570,6 +573,11 @@ function renderClean(b){
   $('#clNone').onclick=()=>{ people.forEach(p=>C.sel[p.sid]=false); rer(); };
   $('#clOn').onclick=()=>{ people.forEach(p=>C.sel[p.sid]=on.has(p.sid)); rer(); if(!on.size) toast('いまログインしている人はいません'); };
   $('#clGrid').onchange=e=>{ const i=e.target.closest('input[data-sid]'); if(!i) return; C.sel[i.dataset.sid]=i.checked; rer(); };
+  $('#clGrM').onclick=()=>{ C.gr=0; rer(); };
+  $('#clGrG').onclick=()=>{ C.gr=1; C.seq=C.seq.filter(g=>g!=='roulettepark'); if(!C.seq.length) C.seq=['towerbattle','monbattle']; rer(); };
+  const cgS=$('#clCg'); if(cgS) cgS.onchange=e=>{ C.cg=+e.target.value||1; rer(); };
+  b.querySelectorAll('[data-grdel]').forEach(x=>x.onclick=()=>{ const [cid,k]=x.dataset.grdel.split('|');
+    confirmModal('この試合を数えないようにしますか?','掃除決めの点数から外します(もとにはもどせません)。','外す',async()=>{ await HOST.be.remove(HOST.S+'/clean/'+cid+'/gres/'+k); toast('外しました'); }); });
   $('#clSame').onclick=()=>{ C.med='same'; rer(); }; $('#clScore').onclick=()=>{ C.med='score'; rer(); }; $('#clTyp').onclick=()=>{ C.med='typing'; rer(); };
   const td=$('#clTday'); if(td) td.onchange=e=>{ C.tday=e.target.value; rer(); };
   const dv=$('#clDiv'); if(dv) dv.onchange=e=>{ C.div=e.target.value; try{ localStorage.setItem('mg.typ.div',C.div); }catch(x){} rer(); };
@@ -587,15 +595,19 @@ function renderClean(b){
     confirmModal('この掃除決めを中止しますか?',`参加者 ${Object.keys(c.m||{}).length}人 の「掃除決め中」を外します。${c.st==='done'?'<b>残りのメダルは貯金に入りません。</b>':'配ったメダルはなくなります。'}`,'中止する',async()=>{ await HOST.clean.cancel(c.id); toast('中止しました'); }); });
   $('#clGo').onclick=()=>{
     const games=Math.max(1,Math.min(10,Math.floor(+C.games||5))), clean=Math.max(1,Math.min(20,Math.floor(+C.clean||1)));
-    if(clean>=chosen.length) return toast('掃除の人数は、参加者より少なくしてください');
+    if(!C.gr&&clean>=chosen.length) return toast('掃除の人数は、参加者より少なくしてください');
+    const cg=Math.max(1,Math.min(3,Math.floor(+C.cg||1)));
     if(C.med==='same'&&!(+C.n>=10)) return toast('配るメダルは10枚以上にしてください');
     const mm={}; chosen.forEach(s=>mm[s]=Math.max(10,m[s]==null?10:m[s]));
     const seq=C.seq.filter(g=>CLG[g]); if(!seq.length) return toast('ゲームを1つ以上えらんでください');
     if(seq.includes('roulettepark')&&seq[seq.length-1]!=='roulettepark') return toast('ルーレットパークは最後にしてください');
+    if(C.gr&&seq.includes('roulettepark')) return toast('特別版(グループの勝敗)では、ルーレットパークは使えません');
+    if(C.gr&&!seq.some(g=>g==='towerbattle'||g==='monbattle')) return toast('特別版では、タワーバトルかモンスターバトルを入れてください');
     const label=seq.map(g=>CLG[g].n).join(' → '), last=seq[seq.length-1];
-    confirmModal(`${chosen.length}人で掃除決めをはじめますか?`,`${esc(C.cls)} ・ ${esc(label)}${last==='roulettepark'?` ${games}ゲーム`:''} ・ 掃除 ${clean}人${seated.length?`<br>遊んでいる ${seated.length}人 は精算して貯金にもどします。`:''}<br>このあと、先生のPCで${esc(CLG[seq[0]].n)}を開きます。`,'はじめる',async()=>{
+    confirmModal(`${chosen.length}人で掃除決めをはじめますか?`,`${esc(C.cls)} ・ ${esc(label)}${last==='roulettepark'?` ${games}ゲーム`:''} ・ ${C.gr?`特別版(グループの勝敗)・掃除 ${cg}グループ`:`掃除 ${clean}人`}${seated.length?`<br>遊んでいる ${seated.length}人 は精算して貯金にもどします。`:''}<br>このあと、先生のPCで${esc(CLG[seq[0]].n)}を開きます。`,'はじめる',async()=>{
       const c=await HOST.clean.create({g:last,gn:label,cls:C.cls,m:mm,games,clean});
-      await HOST.clean.update(c.id,{seq,si:0}); c.seq=seq; c.si=0;
+      const up={seq,si:0}; if(C.gr){ up.gr=1; up.cg=cg; }
+      await HOST.clean.update(c.id,up); Object.assign(c,up);
       window.open(cleanGameUrl(c),'_blank'); toast(`${CLG[seq[0]].n}を開きました`); });
   };
 }
@@ -634,6 +646,12 @@ function typHtml(chosen,m,noRec,acc){
       ${playing.length?`<br><span class="st-err">まだ打っている人が ${playing.length}人 います(いまの文字数で計算します)</span>`:''}
       ${noRec.length?`<br><span class="st-err">記録がない参加者 ${noRec.length}人:${noRec.slice(0,4).map(s=>esc(acc[s].n)).join('・')}${noRec.length>4?' ほか':''}(10枚にします)</span>`:''}</p>`;
 }
+// 特別版:進行中の点数と数えた試合(まちがえて数えた試合は外せる)
+function grpLive(c){
+  const {pts,list}=MG.grpTally(c), GN={towerbattle:'タワーバトル',monbattle:'モンスターバトル'};
+  return `<div class="box" style="margin:-4px 0 10px;padding:8px 14px;font-size:15px"><b>いまの点数</b> ${[0,1,2,3].map(g=>`グループ${MG.GRP_NAMES[g]} <b>${pts[g].tot}</b>点<small>(タ${pts[g].tb}・モ${pts[g].mb})</small>`).join(' ・ ')}
+    ${list.length?`<details style="margin-top:4px"><summary style="cursor:pointer">数えた試合 ${list.length}回</summary><ul style="margin:4px 0;line-height:1.9">${list.map(x=>`<li>${esc(GN[x.g]||x.g)} ${esc(x.k||'')}:${x.r.map((rk,g)=>rk?`${MG.GRP_NAMES[g]} ${rk}位`:'').filter(Boolean).join('・')} <button class="btn sm" data-grdel="${esc(c.id)}|${esc(x.key)}">数えない</button></li>`).join('')}</ul></details>`:' <small>(まだ数えた試合はありません)</small>'}</div>`;
+}
 function renderCleanHist(){
   const list=Object.values(HOST.clean.all()).filter(c=>c.st==='banked'||c.st==='cancel').sort((a,b)=>b.at-a.at).slice(0,12);
   if(!list.length) return '';
@@ -646,7 +664,8 @@ function renderCleanResult(b,c){
   const all=Object.keys(f).sort((x,y)=>f[x]-f[y]), n=Object.keys(c.m||{}).length;
   b.innerHTML=`<div class="tool"><button class="btn sm" id="crBack">← 掃除決めにもどる</button></div>
     <div style="display:flex;align-items:baseline;gap:14px;flex-wrap:wrap;margin-bottom:12px"><span class="a-title" style="font-size:28px">掃除決め 結果</span><span class="note">${esc(c.cls||'')} ・ ${esc(MG.cleanLabel(c))}${MG.cleanSeq(c)[MG.cleanSeq(c).length-1]==='roulettepark'?` ${c.games}ゲーム`:''} 終了 ・ 参加${n}人 ・ ${fmtT(c.end||c.at)}</span></div>
-    <div class="res-wrap"><section class="res-dark"><h3>今日の掃除当番</h3><span style="font-size:14px;color:#d8cdb6">メダルが少なかった${cl.length}人</span>
+    ${c.res.gr?`<section class="box" style="margin-bottom:12px"><b style="font-size:18px">特別版:グループの勝敗(掃除 ${(c.res.gr.lg||[]).map(g=>'グループ'+MG.GRP_NAMES[g]).join('・')})</b>${MG.grpTableHtml(c.res.gr,MG.grpTally(c).list)}</section>`:''}
+    <div class="res-wrap"><section class="res-dark"><h3>今日の掃除当番</h3><span style="font-size:14px;color:#d8cdb6">${c.res.gr?`点数が少なかったグループの${cl.length}人`:`メダルが少なかった${cl.length}人`}</span>
       ${cl.map((s,i)=>`<div class="res-c"><span>${i+1}人目</span><b>${nm(s)}</b><em>${yen(f[s])}枚</em></div>`).join('')}</section>
       <section class="box"><b>全員の残りメダル(少ない順)</b><div class="res-all" style="margin-top:10px">${all.map((s,i)=>`<div class="${cl.includes(s)?'c':''}"><span>${i+1}</span><i>${nm(s)}</i><b>${yen(f[s])}枚</b></div>`).join('')}</div>
       <div class="bankbar"><div><b style="font-size:17px">残ったメダルを、全員の貯金にまるごと入れます</b><br>掃除当番の人も、残った分は貯金になります。入れたあとは、フリーモードで遊べます。</div>
