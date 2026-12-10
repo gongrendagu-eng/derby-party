@@ -874,7 +874,7 @@ let padUI={m:0,menu:null,cmd:null,sub:null};
 function blankState(){
   const students=[];
   for(let i=0;i<16;i++) students.push({id:'s'+String(i+1).padStart(2,'0'),name:'生徒'+String(i+1).padStart(2,'0'),grp:Math.floor(i/4),medal:0,acts:0,mons:[],human:false,absent:false,wasAbsent:false,log:[]});
-  return {phase:'setup',cfg:{format:'league',mode:'cmd',judge:0,fee:10,betMax:50,medal:250,inputSec:15,speed:'normal'},students,grpPick:false,matches:[],mi:-1,cur:null,stand:[0,1,2,3].map(()=>({w:0,l:0,hp:0}))};
+  return {phase:'setup',cfg:{format:'league',mode:'cmd',judge:0,fee:10,betMax:50,medal:250,inputSec:15,speed:'normal',prize1:0,prize2:0,prize3:0,prize4:0},students,grpPick:false,matches:[],mi:-1,cur:null,stand:[0,1,2,3].map(()=>({w:0,l:0,hp:0}))};
 }
 function save(){ zkScan(); try{ localStorage.setItem(LS,JSON.stringify({students:S.students.map(s=>({id:s.id,mons:s.mons,wasAbsent:s.wasAbsent,grp:s.grp})),cfg:S.cfg,zk:S.zk})); }catch(e){} }
 function load(){
@@ -1080,7 +1080,7 @@ function finishTraining(){
   for(const s of S.students) if(s.adv){ if(!s.adv.done) advAutoAll(s); delete s.adv; }   // 冒険の途中の人は、のこりを おまかせで最後まで
   for(const s of S.students) for(const m of s.mons) if(m.evoPick) autoEvoPick(m);
   if(!REAL) for(const s of S.students) if(!s.human && !s.absent) cpuTrain(s);
-  S.matches=buildMatches(); S.mi=-1; S.stand=[0,1,2,3].map(()=>({w:0,l:0,hp:0}));
+  S.matches=buildMatches(); S.mi=-1; S.prize=null; S.stand=[0,1,2,3].map(()=>({w:0,l:0,hp:0}));
   save(); nextMatch();
 }
 function nextMatch(){
@@ -1089,7 +1089,7 @@ function nextMatch(){
     const w=S.matches.map(m=>m.win), l=S.matches.map(m=>m.p[0]===m.win?m.p[1]:m.p[0]);
     S.matches.push({p:[l[0],l[1]],label:'3位決定戦'},{p:[w[0],w[1]],label:'決勝'});
   }
-  if(S.mi>=S.matches.length){ S.phase='final'; S.cur=null; playBgm('victory'); for(const s of S.students){ s.wasAbsent=s.absent; } save(); sync(); return; }
+  if(S.mi>=S.matches.length){ S.phase='final'; S.cur=null; awardPrizes(); playBgm('victory'); for(const s of S.students){ s.wasAbsent=s.absent; } save(); sync(); return; }
   const M=S.matches[S.mi];
   const party={}, borrowed=[];
   const others=S.students.filter(s=>!M.p.includes(s.grp) && !s.absent && s.mons.length);   // 借りる人は両方のグループで重ならないように
@@ -1329,6 +1329,7 @@ function hostSetup(){
    +'<div class="row">戦い方：'+opt('mode','cmd','コマンド（自分で選ぶ）')+opt('mode','auto','オートバトル')+'</div>'
    +'<div class="row">判定ターン：'+opt('judge',0,'なし（全滅まで）')+opt('judge',5,'5')+opt('judge',10,'10')+opt('judge',15,'15')+'</div>'
    +'<div class="row">演出の速さ：'+opt('speed','slow','ゆっくり')+opt('speed','normal','ふつう')+opt('speed','fast','はやい')+'<span class="muted" style="font-size:13px">（試合の画面の右上でも変えられます）</span></div>'
+   +'<div class="row">順位の ごほうび（グループの 一人ひとりに）'+[1,2,3,4].map(i=>' '+i+'位 <input type="number" data-num="prize'+i+'" value="'+(c['prize'+i]|0)+'" style="width:70px">').join('')+' 枚</div>'
    +'<div class="row">エントリー料 <input type="number" data-num="fee" value="'+c.fee+'" style="width:70px">枚　賭けの上限 <input type="number" data-num="betMax" value="'+c.betMax+'" style="width:70px">枚</div>'
    +'</div>';
   h+='<h2 style="margin:16px 0 8px">グループ</h2><div class="row" style="margin-bottom:8px">'
@@ -1458,10 +1459,31 @@ function resultPanel(){
   h+='<div class="row" style="margin-top:10px">'+standHtml()+'</div><div class="row" style="margin-top:12px"><button data-h="next" style="font-size:20px">'+(S.mi+1>=S.matches.length&&!(S.cfg.format==='tour'&&S.mi===1)?'最終結果へ':'つぎの試合へ')+'</button></div></div>';
   return h;
 }
+// 12-11：順位（トーナメントは 決勝・3位決定戦の結果、総当たりは 勝ち数 → 残りHP合計。まったく同じなら同じ順位）
+function rankOrder(){
+  const M=S.matches, fin=M.find(m=>m.label==='決勝'), th=M.find(m=>m.label==='3位決定戦');
+  if(S.cfg.format==='tour'&&fin&&fin.win!=null&&th&&th.win!=null){
+    const lo=m=>m.p[0]===m.win?m.p[1]:m.p[0];
+    return [fin.win,lo(fin),th.win,lo(th)].map((g,i)=>({g,rank:i+1}));
+  }
+  const o=[0,1,2,3].sort((a,b)=>S.stand[b].w-S.stand[a].w||S.stand[b].hp-S.stand[a].hp);
+  const r=[]; o.forEach((g,i)=>{ const p=r[i-1]; r.push({g,rank:p&&S.stand[p.g].w===S.stand[g].w&&S.stand[p.g].hp===S.stand[g].hp?p.rank:i+1}); });
+  return r;
+}
+const prizeOf=rank=>Math.max(0,S.cfg['prize'+rank]|0);
+// 順位のごほうび：グループの一人ひとりに（欠席の人はなし）。1回の試合おわりに1回だけ
+function awardPrizes(){
+  if(S.prize) return;
+  S.prize={};
+  for(const {g,rank} of rankOrder()){
+    const amt=prizeOf(rank); S.prize[g]={rank,amt};
+    if(amt>0) for(const s of S.students) if(s.grp===g&&!s.absent){ s.medal+=amt; (s.log=s.log||[]).unshift(rank+'位の ごほうび +'+amt+'枚'); }
+  }
+}
 function standHtml(){
-  const order=[0,1,2,3].sort((a,b)=>S.stand[b].w-S.stand[a].w||S.stand[b].hp-S.stand[a].hp);
-  let h='<table class="t" style="max-width:560px"><tr><th>順位</th><th>グループ</th><th>勝ち</th><th>負け</th><th>残りHP合計</th></tr>';
-  order.forEach((g,i)=>{ h+='<tr><td>'+(i+1)+'</td><td class="'+gcls(g)+'">'+GROUPS[g]+'</td><td>'+S.stand[g].w+'</td><td>'+S.stand[g].l+'</td><td>'+S.stand[g].hp+'</td></tr>'; });
+  const order=rankOrder(), pz=S.phase==='final'&&S.prize;
+  let h='<table class="t" style="max-width:'+(pz?680:560)+'px"><tr><th>順位</th><th>グループ</th><th>勝ち</th><th>負け</th><th>残りHP合計</th>'+(pz?'<th>ごほうび（ひとり）</th>':'')+'</tr>';
+  order.forEach(({g,rank})=>{ h+='<tr><td>'+rank+'</td><td class="'+gcls(g)+'">'+GROUPS[g]+'</td><td>'+S.stand[g].w+'</td><td>'+S.stand[g].l+'</td><td>'+S.stand[g].hp+'</td>'+(pz?'<td class="y">'+(S.prize[g]&&S.prize[g].amt?'+'+S.prize[g].amt+'枚':'—')+'</td>':'')+'</tr>'; });
   h+='</table><div style="font-size:14px;line-height:1.7">'+S.matches.map((m,i)=>(i===S.mi?'▶':'　')+m.label+'　'+GROUPS[m.p[0]]+' たい '+GROUPS[m.p[1]]+'　'+(m.win!=null?GROUPS[m.win]+'の勝ち':'')).join('<br>')+'</div>';
   return h;
 }
@@ -1480,7 +1502,7 @@ function trainAgain(){   // 12-10：すぐ育成ではなく、準備画面（�
   if(S.phase!=='final') return;
   S.round=(S.round||1)+1; S.again=true;
   for(const s of S.students){ s.picked=false; s.acts=s.absent?0:10; s.tk=0; s.hb=0; s.log=[]; }
-  S.matches=[]; S.mi=-1; S.cur=null; S.stand=[0,1,2,3].map(()=>({w:0,l:0,hp:0}));
+  S.matches=[]; S.mi=-1; S.cur=null; S.prize=null; S.stand=[0,1,2,3].map(()=>({w:0,l:0,hp:0}));
   S.grpPick=false; S.phase='setup'; playBgm('lobby'); save(); sync();
 }
 
@@ -1507,7 +1529,7 @@ function renderPad(){
   else if(p==='train') body=padTrain(s);
   else if(p==='party') body=padParty(s);
   else if(p==='battle'||p==='result') body=padBattle(s);
-  else if(p==='final') body='<div class="w msg">試合おわり！　あなたのメダルは '+s.medal+'枚です。</div>'+padMonList(s,false);
+  else if(p==='final') body='<div class="w msg">試合おわり！'+(S.prize&&S.prize[s.grp]?'　あなたの グループは '+S.prize[s.grp].rank+'位！'+(S.prize[s.grp].amt&&!s.absent?'　ごほうび <span class="y">+'+S.prize[s.grp].amt+'枚</span>':''):'')+'　あなたのメダルは '+s.medal+'枚です。</div>'+padMonList(s,false);
   if(p==='train') return '<div class="ranch"><div class="pad">'+top+body+'</div></div>';
   return '<div class="pad">'+top+body+'</div>';
 }
