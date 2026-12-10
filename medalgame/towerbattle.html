@@ -434,8 +434,17 @@ let HOST=null, SESS=null, CI=null, CB={}, TB='', G=null, HCTX=null;
 const CFG_KEY='mg.tb.cfg';
 const C=(()=>{ let c={}; try{ c=JSON.parse(localStorage.getItem(CFG_KEY))||{}; }catch(e){} return {fee:c.fee!=null?c.fee:50,map:c.map||'random',tmode:['auto','manual','self'].includes(c.tmode)?c.tmode:'auto',cpu:c.cpu!=null?c.cpu:1,spot:SPOT_RULES.includes(c.spot)?c.spot:TERR.rule,bal:SIM.RULE_KEYS.includes(c.bal)?c.bal:'new',spu:c.spu?1:0,snd:c.snd?1:0,full:c.full!=null?c.full:1,fwait:c.fwait||60,rwait:c.rwait||20}; })();
 SIM.setRule(C.bal);   // ルール(新ルール/今までのルール)。iPadは届いた st.bal に合わせる
-const saveCfg=()=>{ try{ localStorage.setItem(CFG_KEY,JSON.stringify(C)); }catch(e){} };
-const M={ph:'lobby',team:{},role:{},deck:{},slot:{},paid:{},pool:0,res:null,got:{},map:'forest',seed:1,spot:{},busy:false,adl:0,rdl:0,spm:{}};
+const saveCfg=()=>{ try{ const o=Object.assign({},C); if(o._tm){ o.tmode=o._tm; delete o._tm; } localStorage.setItem(CFG_KEY,JSON.stringify(o)); }catch(e){} };
+// 12-11 特別版(掃除決めをグループの勝敗で決める):チームはモンスターバトルのグループ(A=ピンク・B=ブルー・C=グリーン・D=オレンジ)で固定
+let GM={};
+const GRP=()=>!NORMAL&&!!(SESS&&SESS.gr);
+const GNAME=t=>'グループ'+MG.GRP_NAMES[t];
+function grpTeams(){
+  const t={}; people().forEach(s=>t[s]=-1);
+  [0,1,2,3].forEach(g=>{ const ms=people().filter(s=>GM[s]===g); ms.sort((a,b)=>(isOnline(b)?1:0)-(isOnline(a)?1:0)); ms.slice(0,4).forEach(s=>t[s]=g); });
+  M.team=t; M.role={}; M.deck={}; lobbyDirty=panelDirty=true; people().forEach(writeMe);
+}
+const M={exh:false,grpRec:'',ph:'lobby',team:{},role:{},deck:{},slot:{},paid:{},pool:0,res:null,got:{},map:'forest',seed:1,spot:{},busy:false,adl:0,rdl:0,spm:{}};
 /* ---- スペシャルユニット(先生の設定で「あり」のときだけ) ----
    MONS[sid] = その人がモンスターバトルで育てているモンスター(先生のPCが mg/s_鍵/mb/学籍番号 から読む)。iPadには名前・絵・種族だけ送る */
 const MONS={}, MONT={};
@@ -543,6 +552,7 @@ async function hostMain(){
     }
   }catch(e){ return fail('つながりませんでした',esc(e.message)); }
   TB=HOST.P+'/tbc/'+KEY;
+  if(GRP()){ GM=await MG.cleanGroups(HOST,SESS).catch(()=>({})); C._tm=C._tm||C.tmode; C.tmode='manual'; }
   await HOST.be.remove(TB).catch(()=>{});
   if(!NORMAL) await HOST.clean.update(CLEAN,{st:'playing',ah:{b:CB,t:now()}}).catch(()=>{});
   if(refunded) setTimeout(()=>toast(`前の試合が途中で止まっていたので、${refunded}人に参加料を返しました`),400);
@@ -556,7 +566,7 @@ async function hostMain(){
     <div class="grid"><div class="stage"><canvas id="cv"></canvas></div><div id="side"></div></div></div>`;
   HCTX=setupCanvas($('#cv'),[1600,1200]);
   let accSeen=false;
-  HOST.onAcc(()=>{ panelDirty=true; syncNormal(); if(!accSeen){ accSeen=true; if(M.ph==='lobby'&&!Object.keys(M.role).length){ if(C.tmode==='auto') autoTeams(true); else if(C.tmode==='self') selfReset(); } people().forEach(writeMe); } });
+  HOST.onAcc(()=>{ panelDirty=true; syncNormal(); if(!accSeen){ accSeen=true; if(M.ph==='lobby'&&!Object.keys(M.role).length){ if(GRP()) grpTeams(); else if(C.tmode==='auto') autoTeams(true); else if(C.tmode==='self') selfReset(); } people().forEach(writeMe); } });
   HOST.onOnline(()=>{ panelDirty=true; });
   HOST.onConn(ok=>{ const c=$('#conn'); if(!c) return; c.classList.toggle('off',!ok); c.lastChild.textContent=ok?'稼働中':'通信が切れています'; });
   HOST.be.on(TB+'/here',v=>{ HERE=new Set(Object.keys(v||{})); panelDirty=true; });
@@ -564,7 +574,7 @@ async function hostMain(){
   sndBtn(); $('#snd').onclick=()=>{ SND.on=!SND.on; C.snd=SND.on?1:0; saveCfg(); SND.cur='x'; sndBtn(); sndTick(); };
   if(C.spu) loadMons(true);
   addEventListener('beforeunload',e=>{ if(HOST){ e.preventDefault(); e.returnValue=''; } });
-  newPreview(); if(C.tmode==='self') selfReset(); else autoTeams(true); people().forEach(writeMe); lobbyDirty=true;
+  newPreview(); if(GRP()) grpTeams(); else if(C.tmode==='self') selfReset(); else autoTeams(true); people().forEach(writeMe); lobbyDirty=true;
   try{ const w=new Worker(URL.createObjectURL(new Blob(['setInterval(()=>postMessage(0),16)'],{type:'text/javascript'}))); w.onmessage=tick; }catch(e){ setInterval(tick,16); }
   const draw=()=>{ if(HOST&&HCTX) hostDraw(); requestAnimationFrame(draw); }; requestAnimationFrame(draw);
 }
@@ -592,6 +602,7 @@ function autoTeams(first){
 function selfReset(){ const t={}; people().forEach(s=>t[s]=-2); M.team=t; M.role={}; M.deck={}; lobbyDirty=panelDirty=true; people().forEach(writeMe); }
 function setTeam(sid,t){
   if(M.ph!=='lobby') return;
+  if(GRP()&&t!==-1&&t!==GM[sid]) return toast(`特別版ではグループが決まっています(${esc(nm(sid))}は${GNAME(GM[sid])})`);
   if(t>=0&&membersOf(t).length>=4&&M.team[sid]!==t) return toast(`${C.tmode==='self'?HAN(t):TN[t]+'チーム'}はもう4人います`);
   if(M.team[sid]===t) return;
   M.team[sid]=t; delete M.role[sid]; delete M.deck[sid]; lobbyDirty=panelDirty=true; writeMe(sid);
@@ -708,7 +719,7 @@ function roster(t,withMoney){
   const rows=ROLES.map(r=>{ const s=byRole[r];
     return `<li><span class="rl ${r}">${RN[r]}</span>${s?`${esc(nm(s))}<span class="od ${isHere(s)?'y':''}">●</span>${C.spu&&M.ph==='lobby'?`<small style="color:#9a6b00">★${esc(spPick0(s))}</small>`:''}`:'<span style="color:#9aa4b8">CPU</span>'}${tm&&r!=='cmd'?`<span class="sp"></span><span>${yen(tm.w[r])}G</span>`:''}</li>`; }).join('');
   const free=ms.filter(s=>!M.role[s]);
-  return `<div class="tcard" style="border-color:${TC[t]}"><h3><span style="color:${TC[t]}">■</span>${C.tmode==='self'?HAN(t)+' ':''}${TN[t]}チーム <small style="color:var(--soft)">${ms.length}人</small></h3>
+  return `<div class="tcard" style="border-color:${TC[t]}"><h3><span style="color:${TC[t]}">■</span>${GRP()?GNAME(t)+' ':C.tmode==='self'?HAN(t)+' ':''}${TN[t]}チーム <small style="color:var(--soft)">${ms.length}人</small></h3>
     <ul>${rows}${free.length?`<li style="color:#c8102e">役割まだ:${free.map(s=>esc(nm(s))).join('・')}</li>`:''}</ul>${tm?`<div class="note" style="margin:2px 0 0">金庫 <b>${yen(tm.bank)}G</b> ・ 狙う:${tm.tg>=0?TN[tm.tg]:'-'} ・ 金鉱 ${tm.mn}/${MINE.max} ・ 陣地 ${tm.bk||9}マス${tm.al?'':' ・ <b style="color:#c8102e">脱落</b>'}</div>`
       :M.ph==='lobby'&&C.spot!=='fixed'?`<div class="note" style="margin:2px 0 0">クリスタルの場所:${spotOK(t,M.spot[t])?'<b>決定</b>':'まだ(決めないとランダム)'}</div>`:''}</div>`;
 }
@@ -716,12 +727,19 @@ function renderLobby(side){
   const fee=Math.max(0,Math.floor(+C.fee||0)), ps=people(), inT=ps.filter(s=>M.team[s]>=0);
   const unsel=ps.filter(s=>M.team[s]===-2);
   const pool=inT.reduce((a,s)=>a+Math.min(fee,bal(s)),0), short=inT.filter(s=>bal(s)<fee);
-  side.innerHTML=`<div class="box"><h2>1 チーム分け</h2>
+  const grpOut=GRP()?ps.filter(s=>M.team[s]===-1&&GM[s]!=null):[];
+  side.innerHTML=(GRP()?`<div class="box"><h2>1 チーム分け(特別版・グループの勝敗)</h2>
+      <p class="note">モンスターバトルのグループでチームを固定しています(<b style="color:${TC[0]}">A=ピンク</b>・<b style="color:${TC[1]}">B=ブルー</b>・<b style="color:${TC[2]}">C=グリーン</b>・<b style="color:${TC[3]}">D=オレンジ</b>)。1チーム4人までなので、5人目からは観戦になります(順位はグループ全員のものです)。下の「観」で、出る人と観戦を入れかえられます。</p>
+      ${grpOut.length?`<p class="note">観戦:${grpOut.map(s=>esc(nm(s))+'('+MG.GRP_NAMES[GM[s]]+')').join('・')}</p>`:''}
+      <div class="seg"><button id="exOff" aria-pressed="${!M.exh}">本番(掃除決めに数える)</button><button id="exOn" aria-pressed="${M.exh}">エキシビション(数えない)</button></div>
+      ${M.exh?'<p class="note" style="color:#c8102e"><b>エキシビション</b>:この試合の順位は掃除決めの点数に入りません。</p>':'<p class="note">この試合の順位を、掃除決めの点数に入れます(1位4点・2位3点・3位2点・4位1点)。</p>'}
+    </div>`
+    :`<div class="box"><h2>1 チーム分け</h2>
       <div class="seg"><button id="tmAuto" aria-pressed="${C.tmode==='auto'}">自動で分ける</button><button id="tmSelf" aria-pressed="${C.tmode==='self'}">生徒が選ぶ</button><button id="tmMan" aria-pressed="${C.tmode==='manual'}">先生が決める</button></div>
       ${C.tmode==='auto'?`<p class="note">ログインしている人を4チームにランダムで分けます(1チーム4人まで)。足りない役割はCPUが担当します。</p><button class="btn" id="reAuto">もう一度自動で分ける</button>`
         :C.tmode==='self'?`<p class="note">生徒がiPadで <b>1班〜4班</b> を選びます(1班=ピンク・2班=ブルー・3班=グリーン・4班=オレンジ、1班4人まで)。選ばないまま試合を始めた人は観戦になります。下の色ボタンで先生が直すこともできます。</p>${unsel.length?`<p class="note" style="color:#c8102e">まだ選んでいない ${unsel.length}人:${unsel.map(s=>esc(nm(s))).join('・')}</p>`:'<p class="note"><b>全員が班を選びました。</b></p>'}<button class="btn" id="reSelf">全員えらび直しにする</button>`
         :'<p class="note">下の参加者の色ボタンでチームを決めます。「観」は観戦(参加料なし・配当なし)。</p>'}
-    </div>
+    </div>`)+`
     <div class="teams">${[0,1,2,3].map(t=>roster(t)).join('')}</div>
     <div class="box" style="margin-top:12px"><h2>2 設定</h2><div class="frm">
       <span>参加料</span><input id="fee" type="number" min="0" step="10" value="${esc(fee)}">
@@ -742,11 +760,12 @@ function renderLobby(side){
       <p class="note">はじめると参加料を集めます。役割を選んでいない人には、空いている役割を自動で割り当てます。</p></div>
     <details class="box" ${C.tmode!=='auto'?'open':''}><summary style="font-weight:800">参加者(${ps.length}人・チームに入っている ${inT.length}人)</summary><ul class="pl">${ps.map(s=>{ const t=M.team[s];
       return `<li><span class="nm">${esc(nm(s))}</span><span class="od ${isHere(s)?'y':isOnline(s)?'':''}" title="${isHere(s)?'タワーバトルを開いている':isOnline(s)?'ログイン中':'ログインしていない'}">${isHere(s)?'●':isOnline(s)?'○':'・'}</span><small>${yen(bal(s))}枚</small>
-        <span class="tsel">${[0,1,2,3].map(i=>`<button data-st="${esc(s)}" data-t="${i}" aria-pressed="${t===i}" style="${t===i?`background:${TC[i]};border-color:${TC[i]}`:`color:${TC[i]}`}">${TN[i][0]}</button>`).join('')}<button data-st="${esc(s)}" data-t="-1" aria-pressed="${t===-1}" style="${t===-1?'background:#5b6b85;border-color:#5b6b85':''}">観</button>${t===-2?'<small style="color:#c8102e;margin-left:4px">未</small>':''}</span></li>`; }).join('')}</ul>
+        <span class="tsel">${(GRP()?[GM[s]].filter(x=>x!=null):[0,1,2,3]).map(i=>`<button data-st="${esc(s)}" data-t="${i}" aria-pressed="${t===i}" style="${t===i?`background:${TC[i]};border-color:${TC[i]}`:`color:${TC[i]}`}">${TN[i][0]}</button>`).join('')}<button data-st="${esc(s)}" data-t="-1" aria-pressed="${t===-1}" style="${t===-1?'background:#5b6b85;border-color:#5b6b85':''}">観</button>${t===-2?'<small style="color:#c8102e;margin-left:4px">未</small>':''}</span></li>`; }).join('')}</ul>
       <p class="note">● タワーバトルを開いている ○ メダルゲームにログイン中 ・ ログインしていない</p>${NORMAL&&!ps.length?'<p class="note"><b>まだだれも入っていません。</b>iPadのメダルゲームのトップで「タワーバトル」に入ってもらってください(貯金から持ち込む枚数を選びます)。</p>':''}</details>`;
-  $('#tmAuto').onclick=()=>{ const was=C.tmode; C.tmode='auto'; saveCfg(); if(was==='self') autoTeams(true); panelDirty=true; };
-  $('#tmMan').onclick=()=>{ if(C.tmode==='self') people().forEach(s=>{ if(M.team[s]===-2){ M.team[s]=-1; writeMe(s); } }); C.tmode='manual'; saveCfg(); lobbyDirty=panelDirty=true; };
-  $('#tmSelf').onclick=()=>{ if(C.tmode==='self') return; if(Object.keys(M.role).length&&!confirm('いまのチーム分けと、選んだ役割・3枠はリセットされます。iPadで班を選ぶ方式にしますか?')) return; C.tmode='self'; saveCfg(); selfReset(); };
+  if(GRP()){ $('#exOff').onclick=()=>{ M.exh=false; panelDirty=true; }; $('#exOn').onclick=()=>{ M.exh=true; panelDirty=true; }; }
+  if($('#tmAuto')) $('#tmAuto').onclick=()=>{ const was=C.tmode; C.tmode='auto'; saveCfg(); if(was==='self') autoTeams(true); panelDirty=true; };
+  if($('#tmMan')) $('#tmMan').onclick=()=>{ if(C.tmode==='self') people().forEach(s=>{ if(M.team[s]===-2){ M.team[s]=-1; writeMe(s); } }); C.tmode='manual'; saveCfg(); lobbyDirty=panelDirty=true; };
+  if($('#tmSelf')) $('#tmSelf').onclick=()=>{ if(C.tmode==='self') return; if(Object.keys(M.role).length&&!confirm('いまのチーム分けと、選んだ役割・3枠はリセットされます。iPadで班を選ぶ方式にしますか?')) return; C.tmode='self'; saveCfg(); selfReset(); };
   if($('#reSelf')) $('#reSelf').onclick=()=>{ if(!confirm('全員の班と役割をリセットして、iPadで選び直してもらいますか?')) return; selfReset(); };
   if($('#reAuto')) $('#reAuto').onclick=()=>{ if(Object.keys(M.role).length&&!confirm('選んだ役割と3枠はリセットされます。分け直しますか?')) return; autoTeams(); };
   $('#fee').onchange=e=>{ C.fee=Math.max(0,Math.floor(+e.target.value||0)); saveCfg(); lobbyDirty=panelDirty=true; };
@@ -770,7 +789,8 @@ function renderPlay(side){
 function renderResult(side){
   const R=M.res;
   side.innerHTML=`<div class="box"><h2>結果</h2><table class="res">${R.ranks.map(r=>`<tr><td style="color:${TC[r.team]};font-weight:800">${r.rank}位 ${TN[r.team]}</td><td>${r.n?`${yen(r.share)}枚 ・ 1人 ${yen(r.each)}枚`:'CPUだけ'}</td></tr>`).join('')}</table>
-    <p class="note">参加料の合計 ${yen(R.pool)}枚 を配りました。${R.reason==='time'?'時間切れのため、クリスタルHPの割合で順位を決めました。':''}</p></div>
+    <p class="note">参加料の合計 ${yen(R.pool)}枚 を配りました。${R.reason==='time'?'時間切れのため、クリスタルHPの割合で順位を決めました。':''}</p>
+    ${GRP()?`<p class="note" style="font-weight:800;color:${M.grpRec==='exh'?'#9a6b00':M.grpRec==='err'?'#c8102e':'#0f8a66'}">${M.grpRec==='exh'?'エキシビションなので、掃除決めの点数には数えません。':M.grpRec==='err'?'掃除決めの点数を保存できませんでした。':'この試合の順位を、掃除決めの点数に入れました。'}</p>`:''}</div>
     <div class="teams">${[0,1,2,3].map(t=>roster(t)).join('')}</div>
     <div class="box" style="margin-top:12px"><h2>いまのメダル</h2><ul class="pl">${people().slice().sort((a,b)=>bal(b)-bal(a)).map(s=>`<li><span class="nm">${esc(nm(s))}</span>${M.team[s]>=0?`<small style="color:${TC[M.team[s]]}">${TN[M.team[s]]}</small>`:'<small>観戦</small>'}<small>${M.got[s]?'+'+yen(M.got[s]):''}${M.paid[s]?' −'+yen(M.paid[s]):''}</small><b>${yen(bal(s))}枚</b></li>`).join('')}</ul>
     <button class="btn pri" id="again">つぎの試合へ(ロビーにもどる)</button>${AUTO()?`<p class="note" style="font-weight:800;color:#1d6fd6">全自動:結果を ${C.rwait}秒 見せたら、自動でつぎの試合の準備にもどります</p>`:''}
@@ -823,7 +843,9 @@ async function finishMatch(){
   M.busy=true;
   try{
     const p=computePayout(); M.got=p.got; for(const s of Object.keys(p.got)) await moveMedals(s,p.got[s]);
-    M.res={ranks:p.ranks,pool:p.pool,reason:p.reason}; M.ph='result'; M.rdl=now()+Math.max(5,+C.rwait||20)*1000;
+    M.res={ranks:p.ranks,pool:p.pool,reason:p.reason}; M.ph='result';
+    if(GRP()){ if(M.exh) M.grpRec='exh'; else { const r=[null,null,null,null]; p.ranks.forEach(x=>r[x.team]=x.rank); if(G.result.winner<0&&p.ranks.length>1){ r[p.ranks[1].team]=r[p.ranks[0].team]; }
+      M.grpRec='ok'; MG.cleanAddResult(HOST,CLEAN,{id:'tb_'+M.seed+'_'+now(),g:'towerbattle',k:'4チーム戦',r}).catch(e=>{ console.warn(e); M.grpRec='err'; panelDirty=true; toast('掃除決めの点数を保存できませんでした'); }); } } M.rdl=now()+Math.max(5,+C.rwait||20)*1000;
     if(NORMAL){ await HOST.be.remove(HOST.S+'/tbhold').catch(()=>{}); await settleLeavers(); } else await saveCB();      // 参加料の預かり(tb)を消して、配当後の枚数を保存
     HOST.be.set(TB+'/f',frameDoc()).catch(()=>{}); HOST.be.set(TB+'/st',stDoc()).catch(()=>{});
     [0,1,2,3].forEach(i=>HOST.be.set(TB+'/tm/'+i,teamDoc(i)).catch(()=>{}));
@@ -844,7 +866,7 @@ async function nextMatch(){
   if(M.ph!=='result'||M.busy) return;
   M.ph='lobby'; M.adl=0; M.rdl=0; G=null; M.slot={}; M.paid={}; M.pool=0; M.got={}; M.res=null; M.role={}; M.deck={}; lastMsgT=-1;
   await HOST.be.remove(TB+'/f').catch(()=>{});
-  newPreview(); if(C.tmode==='auto') autoTeams(true); people().forEach(writeMe); HOST.be.set(TB+'/st',stDoc()).catch(()=>{}); pubLobby(); lobbyDirty=panelDirty=true;
+  M.grpRec=''; newPreview(); if(!GRP()&&C.tmode==='auto') autoTeams(true); people().forEach(writeMe); HOST.be.set(TB+'/st',stDoc()).catch(()=>{}); pubLobby(); lobbyDirty=panelDirty=true;
   if(C.spu) loadMons(true);
 }
 async function stopNormal(){
@@ -876,6 +898,7 @@ async function padReq(sid,r){
   if(t==='g:hello'){ writeMe(sid); return {ok:true}; }
   if(t==='g:team'){
     if(M.ph!=='lobby') return {ok:false,msg:'試合中は変えられません'};
+    if(GRP()) return {ok:false,msg:'今回はグループでチームが決まっています'};
     if(C.tmode!=='self') return {ok:false,msg:'今回は先生がチームを決めます'};
     const nt=Math.floor(+r.han); if(!(nt===-2||(nt>=0&&nt<4))) return {ok:false,msg:'その班はありません'};
     if(nt===tm) return {ok:true};

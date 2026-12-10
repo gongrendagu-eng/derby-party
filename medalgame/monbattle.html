@@ -1089,7 +1089,7 @@ function nextMatch(){
     const w=S.matches.map(m=>m.win), l=S.matches.map(m=>m.p[0]===m.win?m.p[1]:m.p[0]);
     S.matches.push({p:[l[0],l[1]],label:'3位決定戦'},{p:[w[0],w[1]],label:'決勝'});
   }
-  if(S.mi>=S.matches.length){ S.phase='final'; S.cur=null; awardPrizes(); playBgm('victory'); for(const s of S.students){ s.wasAbsent=s.absent; } save(); sync(); return; }
+  if(S.mi>=S.matches.length){ S.phase='final'; S.cur=null; awardPrizes(); recordGrp(); playBgm('victory'); for(const s of S.students){ s.wasAbsent=s.absent; } save(); sync(); return; }
   const M=S.matches[S.mi];
   const party={}, borrowed=[];
   const others=S.students.filter(s=>!M.p.includes(s.grp) && !s.absent && s.mons.length);   // 借りる人は両方のグループで重ならないように
@@ -1331,16 +1331,18 @@ function hostSetup(){
    +'<div class="row">演出の速さ：'+opt('speed','slow','ゆっくり')+opt('speed','normal','ふつう')+opt('speed','fast','はやい')+'<span class="muted" style="font-size:13px">（試合の画面の右上でも変えられます）</span></div>'
    +'<div class="row">順位の ごほうび（グループの 一人ひとりに）'+[1,2,3,4].map(i=>' '+i+'位 <input type="number" data-num="prize'+i+'" value="'+(c['prize'+i]|0)+'" style="width:70px">').join('')+' 枚</div>'
    +'<div class="row">エントリー料 <input type="number" data-num="fee" value="'+c.fee+'" style="width:70px">枚　賭けの上限 <input type="number" data-num="betMax" value="'+c.betMax+'" style="width:70px">枚</div>'
+   +(grpMode()?'<div class="row" style="border-top:1px solid #ffffff33;padding-top:10px">掃除決め（特別版・グループの勝敗）：<button class="sm '+(S.exh?'':'on')+'" data-h="exhOff">本番（点数に数える）</button><button class="sm '+(S.exh?'on':'')+'" data-h="exhOn">エキシビション（数えない）</button>'+(S.exh?'<span class="y">この大会は 掃除決めに 数えません</span>':'')+'</div>':'')
    +'</div>';
-  h+='<h2 style="margin:16px 0 8px">グループ</h2><div class="row" style="margin-bottom:8px">'
+  const lk=grpLocked();
+  h+='<h2 style="margin:16px 0 8px">グループ</h2>'+(lk?'<div class="y" style="margin-bottom:8px">特別版（グループの勝敗）で もう点数が入っているので、グループは 固定です（欠席だけ 変えられます）。</div><div class="row" style="margin-bottom:8px;display:none">':'<div class="row" style="margin-bottom:8px">')
    +'<button class="sm" data-h="autoGrp">自動で決める（強さが同じくらいに）</button><button class="sm" data-h="randGrp">完全に ランダム</button>'
    +(S.grpPick?'<button class="sm on" data-h="closePick">学生の受付を締め切る</button><span class="y">受付中：iPadで入るグループを選んでいます（1グループ '+grpCap()+'人まで）。選ばなかった人は締め切りで自動で入ります</span>':'<button class="sm" data-h="openPick">学生が決める（受付を始める）</button>')
-   +'</div><div class="muted" style="font-size:13px;margin-bottom:6px">名前をタップで欠席、▶で次のグループへ（先生が手で動かすこともできます）</div><div class="grid4">';
+   +'</div><div class="muted" style="font-size:13px;margin-bottom:6px">'+(lk?'名前をタップで欠席':'名前をタップで欠席、▶で次のグループへ（先生が手で動かすこともできます）')+'</div><div class="grid4">';
   for(let g=0;g<4;g++){
     h+='<div class="w" style="padding:10px"><div class="'+gcls(g)+'" style="font-size:20px;margin-bottom:6px">グループ'+GROUPS[g]+'</div>';
     for(const s of S.students.filter(s=>s.grp===g)){
       h+='<div class="row" style="justify-content:space-between;margin:3px 0"><span data-absent="'+s.id+'" style="cursor:pointer;'+(s.absent?'text-decoration:line-through;color:#777':'')+'">'+s.name+(s.human?'<span class="tag y">iPad</span>':'')+(S.grpPick&&s.picked?'<span class="tag gr">選んだ</span>':'')+(s.wasAbsent?'<span class="tag">前回欠席+5</span>':'')+'</span>'
-       +'<span class="row" style="gap:4px">'+(s.mons.map(m=>'<img class="thumb" style="width:34px;height:30px" src="'+imgOf(m.sp,m.st)+'">').join(''))+'<button class="sm" data-move="'+s.id+'">▶</button></span></div>';
+       +'<span class="row" style="gap:4px">'+(s.mons.map(m=>'<img class="thumb" style="width:34px;height:30px" src="'+imgOf(m.sp,m.st)+'">').join(''))+(lk?'':'<button class="sm" data-move="'+s.id+'">▶</button>')+'</span></div>';
     }
     h+='</div>';
   }
@@ -1480,6 +1482,21 @@ function awardPrizes(){
     if(amt>0) for(const s of S.students) if(s.grp===g&&!s.absent){ s.medal+=amt; (s.log=s.log||[]).unshift(rank+'位の ごほうび +'+amt+'枚'); }
   }
 }
+// 12-11 特別版（グループの勝敗で掃除を決める）：試合おわりの順位を掃除決めに書きこむ（エキシビションは書かない）
+function grpMode(){ return typeof SESS!=='undefined'&&SESS&&SESS.gr; }
+function grpLocked(){ if(!grpMode()||typeof HOST==='undefined'||!HOST) return false; const c=HOST.clean.all()[CLEAN]; return !!(c&&c.gres&&Object.keys(c.gres).length); }
+function recordGrp(){
+  if(!grpMode()||!HOST) return;
+  if(S.exh){ S.grpRec='exh'; return; }
+  const r=[null,null,null,null]; rankOrder().forEach(({g,rank})=>r[g]=rank);
+  S.grpRec='ok';
+  MG.cleanAddResult(HOST,CLEAN,{id:'mb_'+S.boot+'_'+(S.round||1),g:'monbattle',k:(S.cfg.format==='tour'?'トーナメント戦':'総当たり戦')+((S.round||1)>1?'（'+S.round+'回目）':''),r}).catch(e=>{ console.warn(e); S.grpRec='err'; toast('掃除決めの点数を保存できませんでした'); render(); });
+}
+function grpNote(){
+  if(!grpMode()) return '';
+  if(S.phase==='final') return S.grpRec==='exh'?'<p class="y" style="font-size:18px">この大会は エキシビション なので、掃除決めの点数には 数えません。</p>':S.grpRec==='err'?'<p class="r" style="font-size:18px">掃除決めの点数を保存できませんでした。</p>':'<p class="gr" style="font-size:18px">この大会の順位を 掃除決めの点数に 入れました（1位4点・2位3点・3位2点・4位1点）。</p>';
+  return '';
+}
 function standHtml(){
   const order=rankOrder(), pz=S.phase==='final'&&S.prize;
   let h='<table class="t" style="max-width:'+(pz?680:560)+'px"><tr><th>順位</th><th>グループ</th><th>勝ち</th><th>負け</th><th>残りHP合計</th>'+(pz?'<th>ごほうび（ひとり）</th>':'')+'</tr>';
@@ -1491,7 +1508,7 @@ function hostFinal(){
   const list=S.students.filter(s=>!s.absent).slice().sort((a,b)=>a.medal-b.medal);
   let h='<div class="proj"><h1>試合おわり</h1>'+standHtml()+'<h2 style="margin-top:18px">メダルの少ない順</h2><div class="grid4">';
   list.forEach((s,i)=>{ h+='<div class="card'+(i<4?' r':'')+'">'+(i+1)+'. '+s.name+'　<b>'+s.medal+'</b>枚</div>'; });
-  h+='</div><p class="y" style="font-size:20px">右上の「'+(CI&&CI.last?'結果を出す':esc(CI?CI.next:'')+'へ進む')+'」で、このメダルのまま次へ進みます。</p>'+againBox()+'</div>';
+  h+='</div>'+grpNote()+'<p class="y" style="font-size:20px">右上の「'+(CI&&CI.last?'結果を出す':esc(CI?CI.next:'')+'へ進む')+'」で、'+(grpMode()&&CI&&CI.last?'グループの点数で 掃除を決めます':'このメダルのまま次へ進みます')+'。</p>'+againBox()+'</div>';
   return h;
 }
 // もう一度 育成から：モンスターとメダルはそのまま、行動10・行動チケット5回に戻して2回目の育成へ
@@ -1502,7 +1519,7 @@ function trainAgain(){   // 12-10：すぐ育成ではなく、準備画面（�
   if(S.phase!=='final') return;
   S.round=(S.round||1)+1; S.again=true;
   for(const s of S.students){ s.picked=false; s.acts=s.absent?0:10; s.tk=0; s.hb=0; s.log=[]; }
-  S.matches=[]; S.mi=-1; S.cur=null; S.prize=null; S.stand=[0,1,2,3].map(()=>({w:0,l:0,hp:0}));
+  S.matches=[]; S.mi=-1; S.cur=null; S.prize=null; S.grpRec=''; S.stand=[0,1,2,3].map(()=>({w:0,l:0,hp:0}));
   S.grpPick=false; S.phase='setup'; playBgm('lobby'); save(); sync();
 }
 
@@ -1951,6 +1968,9 @@ document.addEventListener('click',e=>{
   if(d.login){ ME=d.login; send('claim'); padMsg=''; render(); return; }
   if(d.h){
     if(d.h==='startTrain') startTraining();
+    if(['autoGrp','randGrp','openPick','closePick'].includes(d.h)&&grpLocked()&&!S.grpPick){ toast('特別版で点数が入っているので、グループは変えられません'); return; }
+    if(d.h==='exhOn'){ S.exh=true; sync(); }
+    if(d.h==='exhOff'){ S.exh=false; sync(); }
     if(d.h==='autoGrp') autoGroups();
     if(d.h==='randGrp') randomGroups();
     if(d.h==='openPick') openPick();
@@ -1967,7 +1987,7 @@ document.addEventListener('click',e=>{
   }
   if(d.cfg){ S.cfg[d.cfg]=isNaN(+d.v)?d.v:+d.v; save(); sync(); return; }
   if(d.absent){ const s=stu(d.absent); s.absent=!s.absent; sync(); return; }
-  if(d.move){ const s=stu(d.move); s.grp=(s.grp+1)%4; save(); sync(); return; }
+  if(d.move){ if(grpLocked()) return; const s=stu(d.move); s.grp=(s.grp+1)%4; save(); sync(); return; }
   // iPad
   const s=ME&&stu(ME);
   if(d.pickg!=null){ send('pickgrp',{g:+d.pickg}); return; }
