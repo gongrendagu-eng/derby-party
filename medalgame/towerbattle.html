@@ -10,6 +10,7 @@
 <script src="mg-core.js"></script>
 <script src="tb-assets/sprites.js"></script>
 <script src="tb-assets/tb-sim.js"></script>
+<script src="tb-assets/tb-mon.js"></script>
 <style>
 /* タワーバトル チーム戦(掃除決め専用・メダルゲームにつながる版)
    先生のPC:試合の計算・プロジェクター表示・チーム分け・参加料と配当
@@ -109,6 +110,14 @@ body.playing{overflow:hidden;height:100vh}
 .wide{width:100%;border:0;border-radius:12px;padding:10px;font-weight:800;background:#2c3850;color:#fff;margin-top:6px}
 .wide.go{background:#f2b705;color:#2a1d00}
 .selm{background:#0f1420;border-radius:12px;padding:8px;margin-top:8px}
+.spbox{background:linear-gradient(135deg,#2b2410,#1b2333);border:2px solid #f2b705;border-radius:12px;padding:6px 8px;margin-bottom:8px}
+.spbox h4{margin:2px 2px 4px!important;color:#ffd86b!important}
+.spc{display:flex;align-items:center;gap:8px;width:100%;border:2px solid #f2b705;border-radius:12px;background:#141b29;color:#fff;padding:4px 8px;margin:4px 0;text-align:left}
+.spc img{width:48px;height:48px;object-fit:contain;image-rendering:pixelated}
+.spc b{display:block;font-size:14px}.spc small{display:block;color:#a9b4cc;font-size:11px}.spc i{font-style:normal;color:#ffd86b;font-weight:800;margin-left:auto;white-space:nowrap}
+.spc.done{opacity:.45;border-color:#2c3850}
+.cards .card.mon img{image-rendering:pixelated;height:64px}
+.sptag{font-size:11px;border:1px solid #f2b705;color:#ffd86b;border-radius:8px;padding:0 5px;margin-left:4px;white-space:nowrap}
 .ptoast{position:fixed;left:50%;top:60px;transform:translateX(-50%);background:rgba(20,33,58,.95);color:#fff;padding:10px 18px;border-radius:14px;font-weight:800;z-index:99;pointer-events:none}
 /* viewer */
 body.view{background:#0b0e15;margin:0;overflow:hidden}
@@ -136,7 +145,7 @@ const REASON={gold:'ゴールドが足りません',prep:'準備中はできま�
   crystal:'クリスタルのすぐ近くには置けません',deck:'そのカードは持っていません',mmax:`金鉱はもう最大(${MINE.max}つ)です`,mfar:'金鉱は陣地の前のほう(赤くないところ)にだけ置けます',mcore:'金鉱はクリスタルのまわり(3×3マス)にだけ置けます',
   own:'もう自分の陣地です',core:'相手のクリスタルのまわり(3×3マス)はうばえません',adj:'自分の陣地のとなりのマスだけ取れます',bld:'相手のタワー・壁・金鉱があるマスは、こわしてからでないと取れません',role:'陣地を取るのは工兵の仕事です',spot:'そこにはクリスタルを置けません',over:'試合は終わりました',
   dead:'クリスタルがこわれたので操作できません',wait:'狙う相手はまだ変えられません',noitem:'いまアイテムは出ていません',already:'回収隊はもう向かっています',bad:'そのチームは狙えません',range:'そこには置けません',
-  x:'できませんでした',type:'できませんでした',tcap:'これ以上タワーを置けません',dcap:'ドラゴンは同時に1体までです(いまのドラゴンが倒れたら出せます)'};
+  x:'できませんでした',type:'できませんでした',tcap:'これ以上タワーを置けません',dcap:'ドラゴンは同時に1体までです(いまのドラゴンが倒れたら出せます)',spused:'このスペシャルユニットは、もうしょうかんしました(1試合1回)',spno:'そのスペシャルユニットは持っていません',sprace:'標準モンスターを選んでください'};
 // 新ルールでは、金鉱・タワーの上限が陣地の広さで決まる
 Object.defineProperty(REASON,'mmax',{get:()=>SIM.BAL.mineTerr>0?`金鉱は陣地${SIM.BAL.mineTerr}マスにつき1つまでです(最大${SIM.BAL.mineMax}つ)。陣地を広げると増やせます`:`金鉱はもう最大(${MINE.max}つ)です`});
 Object.defineProperty(REASON,'tcap',{get:()=>SIM.BAL.towerPer>0?`タワーは陣地${SIM.BAL.towerPer}マスにつき1つまでです(壁・障害物は別)。工兵が陣地を広げると増やせます`:'これ以上タワーを置けません'});
@@ -195,6 +204,28 @@ function drawSpr(c,key,cx,by,h,o){
 }
 function bar(c,cx,y,w,f,col){ c.fillStyle='rgba(0,0,0,.7)'; c.fillRect(cx-w/2-1,y-1,w+2,6); c.fillStyle=col; c.fillRect(cx-w/2,y,w*clamp(f,0,1),4); }
 const flipOf=(nf,face)=>nf!==0&&nf!==undefined?face!==nf:false;
+// スペシャルユニット(モンスターバトルの絵)。絵は mb-assets/mon_px/ をそのまま使う
+const MIMG={};
+const monImg=(sp,st)=>'mb-assets/mon_px/mon_'+String(sp).padStart(2,'0')+'_'+(st===3?'3b':(st|0)+1)+'.webp';
+function monPic(url){ if(!url) return null; let im=MIMG[url]; if(!im){ im=new Image(); im.src=url; MIMG[url]=im; } return im.complete&&im.naturalWidth>0?im:null; }
+const isSpU=type=>/^sp\d+$/.test(type);
+function spUrl(R,type){ const id=+type.slice(2); const q=R.spec&&R.spec[id]; if(q&&q.mon) return monImg(q.mon.sp,q.mon.st); const i=R.spi&&R.spi[id]; return i?monImg(i[0],i[1]):''; }
+function drawSpUnit(c,R,u,b){
+  const fly=!!(b&1), col=TC[u.team], h=SIM.SPU.h, bob=fly?Math.sin(R.t*8+u.id)*3:0, by=u.y+14+bob-(fly?16:0), im=monPic(spUrl(R,u.type));
+  c.fillStyle='rgba(0,0,0,.3)'; c.beginPath(); c.ellipse(u.x,u.y+12+(fly?20:0),30,9,0,0,7); c.fill();
+  c.save(); c.globalAlpha=.55+.35*Math.sin(R.t*5+u.id); c.strokeStyle='#ffd23f'; c.lineWidth=4; c.beginPath(); c.ellipse(u.x,u.y+12+(fly?20:0),34,11,0,0,7); c.stroke(); c.restore();
+  c.strokeStyle=col; c.lineWidth=3; c.beginPath(); c.ellipse(u.x,u.y+12+(fly?20:0),27,8,0,0,7); c.stroke();
+  c.save(); c.globalAlpha=(b&2)?0.78:1;
+  if(im){ const w=im.naturalWidth*h/im.naturalHeight; c.translate(u.x,by); if(u.face<0) c.scale(-1,1); c.drawImage(im,-w/2,-h,w,h); }
+  else { c.fillStyle=col; rr(c,u.x-30,by-h,60,h,14); c.fill(); otxt(c,'★',u.x,by-h/2,30,'#ffd23f'); }
+  c.restore();
+  otxt(c,'★',u.x-22,by-h+4,16,'#ffd23f');
+  const ry=u.y+8+(fly?14:0);
+  if(b&8){ c.strokeStyle='#7fd6ff'; c.lineWidth=2; c.beginPath(); c.ellipse(u.x,ry,24,8,0,0,7); c.stroke(); }
+  if(b&16){ c.strokeStyle='#8be03a'; c.lineWidth=2; c.beginPath(); c.ellipse(u.x,ry,28,10,0,0,7); c.stroke(); }
+  if(b&4) txt(c,'⚡',u.x,by-h-6,16,'#ffe14a','center');
+  bar(c,u.x,by-h-2,46,u.hp/u.max,'#ffd23f');
+}
 function drawCrystal(c,R,t){
   const cr=t.crystal, col=TC[t.id], dead=!t.alive, key='crystal_'+(t.id%4), H=150, by=cr.y+42;
   if(sprOK(key)){ const im=SPR[key], w=im.naturalWidth*H/im.naturalHeight; c.save();
@@ -243,6 +274,7 @@ function unitBits(u,G){ let b=0; if(u.fly)b|=1; if(u.phase)b|=2; if(u.stun>0)b|=
   const op=G&&G.players?G.players[u.owner]:null; if(op){ if(op.bAtk>G.t)b|=64; if(op.bDef>G.t)b|=128; if(op.bSpd>G.t)b|=256; } if(u.cour)b|=512; return b; }
 function drawUnit(c,R,u){
   const T=UT[u.type], col=TC[u.team], b=u.bits!=null?u.bits:unitBits(u,R), fly=!!(b&1);
+  if(isSpU(u.type)) return drawSpUnit(c,R,u,b);
   if(b&448){ let r=19; const yy=u.y+12+(fly?20:0);
     for(const [m,bc] of [[64,'#ff5a4a'],[128,'#7fb2ff'],[256,'#5fe08a']]) if(b&m){ c.save(); c.globalAlpha=.55+.3*Math.sin(R.t*8+u.id); c.strokeStyle=bc; c.lineWidth=3; c.beginPath(); c.ellipse(u.x,yy,r,r*0.38,0,0,7); c.stroke(); c.restore(); r+=6; } }
   const bob=fly?Math.sin(R.t*8+u.id)*3:0;
@@ -400,10 +432,58 @@ if(MG.qs.get('mg')&&MG.qs.get('view')) viewMain(); else if(MG.qs.get('mg')) padM
    ========================================================= */
 let HOST=null, SESS=null, CI=null, CB={}, TB='', G=null, HCTX=null;
 const CFG_KEY='mg.tb.cfg';
-const C=(()=>{ let c={}; try{ c=JSON.parse(localStorage.getItem(CFG_KEY))||{}; }catch(e){} return {fee:c.fee!=null?c.fee:50,map:c.map||'random',tmode:['auto','manual','self'].includes(c.tmode)?c.tmode:'auto',cpu:c.cpu!=null?c.cpu:1,spot:SPOT_RULES.includes(c.spot)?c.spot:TERR.rule,bal:SIM.RULE_KEYS.includes(c.bal)?c.bal:'new',full:c.full!=null?c.full:1,fwait:c.fwait||60,rwait:c.rwait||20}; })();
+const C=(()=>{ let c={}; try{ c=JSON.parse(localStorage.getItem(CFG_KEY))||{}; }catch(e){} return {fee:c.fee!=null?c.fee:50,map:c.map||'random',tmode:['auto','manual','self'].includes(c.tmode)?c.tmode:'auto',cpu:c.cpu!=null?c.cpu:1,spot:SPOT_RULES.includes(c.spot)?c.spot:TERR.rule,bal:SIM.RULE_KEYS.includes(c.bal)?c.bal:'new',spu:c.spu?1:0,snd:c.snd?1:0,full:c.full!=null?c.full:1,fwait:c.fwait||60,rwait:c.rwait||20}; })();
 SIM.setRule(C.bal);   // ルール(新ルール/今までのルール)。iPadは届いた st.bal に合わせる
 const saveCfg=()=>{ try{ localStorage.setItem(CFG_KEY,JSON.stringify(C)); }catch(e){} };
-const M={ph:'lobby',team:{},role:{},deck:{},slot:{},paid:{},pool:0,res:null,got:{},map:'forest',seed:1,spot:{},busy:false,adl:0,rdl:0};
+const M={ph:'lobby',team:{},role:{},deck:{},slot:{},paid:{},pool:0,res:null,got:{},map:'forest',seed:1,spot:{},busy:false,adl:0,rdl:0,spm:{}};
+/* ---- スペシャルユニット(先生の設定で「あり」のときだけ) ----
+   MONS[sid] = その人がモンスターバトルで育てているモンスター(先生のPCが mg/s_鍵/mb/学籍番号 から読む)。iPadには名前・絵・種族だけ送る */
+const MONS={}, MONT={};
+const RACE_OF={}; for(const r in MBMON.RACE_LIST) for(const sp of MBMON.RACE_LIST[r]) RACE_OF[sp]=r;
+const monName=(sp,st)=>{ const n=MBMON.NAMES[sp]; return n?(n[st]||n[2]||n[0]):'モンスター'; };
+function mbToMon(m,i){ const r={}; for(const k in SIM.MON_CAP) r[k]=Math.max(0,Math.min(1,(+((m.s||{})[k])||0)/SIM.MON_CAP[k]));
+  const fam=Array.isArray(m.fam)?m.fam:[], el=fam.find(f=>SIM.SP_EL.includes(f))||null, st=m.st|0;
+  return {i,sp:m.sp|0,st,race:RACE_OF[m.sp]||'beast',el,r,name:m.nick||monName(m.sp,st)}; }
+const monStars=mon=>{ const W=SIM.SPU.W; let a=0,t=0; for(const k in W){ a+=W[k]*(mon.r[k]||0); t+=W[k]; } return Math.max(1,Math.min(5,Math.ceil(a/t*5))); };
+const stdOf=race=>{ const m=SIM.stdMon(race); m.name=monName(m.sp,m.st); return m; };
+async function loadMons(force){
+  if(!C.spu||!HOST) return;
+  const list=people().filter(s=>force||!MONT[s]||now()-MONT[s]>60000);
+  await Promise.all(list.map(async s=>{ MONT[s]=now(); try{ const v=await HOST.be.get(HOST.S+'/mb/'+s); const d=v&&v.j?JSON.parse(v.j):null;
+    MONS[s]=(d&&Array.isArray(d.mons)?d.mons:[]).filter(m=>m&&m.sp>0&&m.s).map(mbToMon); }catch(e){ MONS[s]=MONS[s]||[]; } }));
+  list.forEach(writeMe); lobbyDirty=panelDirty=true;
+}
+// 試合で使うモンスター:選んだもの → なければいちばん強いモンスター → それもなければ標準モンスター
+function spPick(sid){
+  const k=M.spm[sid]||'', ms=MONS[sid]||[];
+  if(k[0]==='m'){ const m=ms.find(x=>'m'+x.i===k); if(m) return m; }
+  if(k.startsWith('s:')&&SIM.SP_STD[k.slice(2)]) return stdOf(k.slice(2));
+  if(ms.length) return ms.slice().sort((a,b)=>monStars(b)-monStars(a))[0];
+  return stdOf(SIM.SP_RACES[(Math.random()*SIM.SP_RACES.length)|0]);
+}
+// CPUの役割の分:司令塔が生徒ならその人、司令塔がCPUならチームの生徒で前線→後衛→工兵の順に。生徒がいないチームはCPUが標準モンスターを出す
+function buildSpecials(humans){
+  const out=[];
+  for(const t of [0,1,2,3]){ const slots=[0,1,2,3].map(i=>t*4+i), hs=slots.filter(x=>humans[x]); let rr=0;
+    for(const slot of slots){
+      if(humans[slot]){ const sid=slotSid(slot), mon=spPick(sid); out.push({holder:slot,for:slot,mon,name:mon.name}); continue; }
+      if(!hs.length){ const mon=stdOf(SIM.SP_RACES[(Math.random()*SIM.SP_RACES.length)|0]); out.push({holder:slot,for:slot,mon,name:mon.name,bank:true}); continue; }
+      const holder=humans[t*4+3]?t*4+3:hs[(rr++)%hs.length];
+      out.push({holder,for:slot,mon:null,bank:true,name:''}); } }
+  return out;
+}
+/* ---- 音(先生のPCだけ。右上の「♪ 音」でオン) ---- */
+const SND={on:!!C.snd,cur:'',el:null,se:null,used:0};
+const BGM={lobby:'tb-assets/bgm/bgm_lobby.mp3',battle:'tb-assets/bgm/bgm_battle.mp3',spurt:'tb-assets/bgm/bgm_spurt.mp3',result:'tb-assets/bgm/bgm_result.mp3'};
+function bgmFor(){ if(M.ph==='play'&&G) return SIM.inSpurt()&&!G.over?'spurt':'battle'; if(M.ph==='result') return 'result'; return 'lobby'; }
+function sndTick(){
+  const want=SND.on&&HOST?bgmFor():'';
+  if(want!==SND.cur){ SND.cur=want; if(SND.el){ SND.el.pause(); SND.el=null; } if(want){ const a=new Audio(BGM[want]); a.loop=true; a.volume=0.45; a.play().catch(()=>{}); SND.el=a; } }
+  const n=G&&G.spec?G.spec.filter(q=>q.used).length:0;
+  if(n>SND.used&&SND.on&&M.ph==='play'){ const a=new Audio('tb-assets/bgm/se_summon.mp3'); a.volume=0.8; a.play().catch(()=>{}); }
+  SND.used=n;
+}
+function sndBtn(){ const b=$('#snd'); if(b){ b.textContent=SND.on?'♪ 音:オン':'♪ 音:オフ'; b.setAttribute('aria-pressed',SND.on); } }
 // 全自動(通常モードだけ):チームに2人以上いれば、先生が押さなくても時間で試合を始め、結果のあとも自動でつぎの試合へ
 const AUTO=()=>NORMAL&&!!C.full, AUTO_MIN=2;
 const autoReady=s=>!!M.role[s]&&(M.role[s]==='cmd'||(Array.isArray(M.deck[s])&&M.deck[s].length===3));
@@ -471,6 +551,7 @@ async function hostMain(){
     HOST.onClean(giftIn);   // 途中で配るメダル
   app.innerHTML=`<div class="wrap"><div class="top"><div class="ttl">タワーバトル チーム戦<small>先生のPC${NORMAL?' ・ 通常モード(メダル)':(SESS.cls?' ・ '+esc(SESS.cls):'')+' ・ 掃除決め'}</small></div><span class="sp"></span>
       <span class="chip" id="conn"><i class="dot"></i><span>稼働中</span></span>
+      <button class="btn" id="snd" aria-pressed="false">♪ 音</button>
       <button class="btn pri" id="toNext">${NORMAL?'ゲームを止める(メダルを貯金にもどす)':CI.last?'結果を出す(掃除当番を決める)':esc(CI.next)+'へ進む'}</button></div>
     <div class="grid"><div class="stage"><canvas id="cv"></canvas></div><div id="side"></div></div></div>`;
   HCTX=setupCanvas($('#cv'),[1600,1200]);
@@ -480,6 +561,8 @@ async function hostMain(){
   HOST.onConn(ok=>{ const c=$('#conn'); if(!c) return; c.classList.toggle('off',!ok); c.lastChild.textContent=ok?'稼働中':'通信が切れています'; });
   HOST.be.on(TB+'/here',v=>{ HERE=new Set(Object.keys(v||{})); panelDirty=true; });
   $('#toNext').onclick=toNext;
+  sndBtn(); $('#snd').onclick=()=>{ SND.on=!SND.on; C.snd=SND.on?1:0; saveCfg(); SND.cur='x'; sndBtn(); sndTick(); };
+  if(C.spu) loadMons(true);
   addEventListener('beforeunload',e=>{ if(HOST){ e.preventDefault(); e.returnValue=''; } });
   newPreview(); if(C.tmode==='self') selfReset(); else autoTeams(true); people().forEach(writeMe); lobbyDirty=true;
   try{ const w=new Worker(URL.createObjectURL(new Blob(['setInterval(()=>postMessage(0),16)'],{type:'text/javascript'}))); w.onmessage=tick; }catch(e){ setInterval(tick,16); }
@@ -516,10 +599,13 @@ function setTeam(sid,t){
 function writeMe(sid){
   const v=vkOf(sid); if(!v||!TB) return;
   const t=M.team[sid]!=null?M.team[sid]:-1;
-  HOST.be.set(TB+'/me/'+v,{ph:M.ph,team:t,role:M.role[sid]||'',deck:M.deck[sid]||'',slot:M.slot[sid]!=null?M.slot[sid]:-1,b:bal(sid),paid:M.paid[sid]||0,got:M.got[sid]||0,t:now()}).catch(()=>{});
+  const d={ph:M.ph,team:t,role:M.role[sid]||'',deck:M.deck[sid]||'',slot:M.slot[sid]!=null?M.slot[sid]:-1,b:bal(sid),paid:M.paid[sid]||0,got:M.got[sid]||0,t:now()};
+  if(C.spu&&M.ph==='lobby'){ d.spl=(MONS[sid]||[]).map(m=>({k:'m'+m.i,n:m.name,sp:m.sp,st:m.st,ra:m.race,el:m.el||'',s:monStars(m)})); d.spm=M.spm[sid]||''; d.spr=MONS[sid]?1:0; }
+  HOST.be.set(TB+'/me/'+v,d).catch(()=>{});
 }
 function stDoc(){
-  const d={ph:M.ph,map:M.map,seed:M.seed,fee:Math.max(0,Math.floor(+C.fee||0)),prep:TEAM_CFG.prep,tl:SIM.TIME_LIMIT,pool:M.pool,t:now(),rule:C.spot,tm:C.tmode,bal:C.bal,auto:AUTO()?1:0};
+  const d={ph:M.ph,map:M.map,seed:M.seed,fee:Math.max(0,Math.floor(+C.fee||0)),prep:TEAM_CFG.prep,tl:SIM.TIME_LIMIT,pool:M.pool,t:now(),rule:C.spot,tm:C.tmode,bal:C.bal,auto:AUTO()?1:0,spu:C.spu?1:0};
+  if(G&&G.spec&&M.ph!=='lobby'){ const spi={}; G.spec.forEach(q=>{ if(q.used&&q.mon) spi[q.id]=[q.mon.sp,q.mon.st]; }); d.spi=spi; }
   if(G&&G.terr&&M.ph!=='lobby') d.cr=G.terr.core.map(k=>k.slice());
   else { d.cr=lobbyCr(); d.sp=[0,1,2,3].map(t=>spotOK(t,M.spot[t])?1:0); }
   d.n=[0,1,2,3].map(t=>membersOf(t).length);
@@ -536,7 +622,8 @@ function teamDoc(t){
     d.hu={}; ROLES.forEach(r=>{ d.hu[r]=rp(r).human?1:0; });
     d.cour=G.units.some(u=>u.cour&&u.team===t&&!u.dead)?1:0; d.al=tm.alive?1:0;
     if(G.terr){ d.bk=SIM.blockCount(t); d.tc=TERR.base+TERR.step*Math.max(0,d.bk-9); }
-    d.mm=SIM.mineMax(t); if(SIM.BAL.towerPer>0){ d.tw=SIM.capTowerCount(t); d.tcp=SIM.teamTowerCap(t); } }
+    d.mm=SIM.mineMax(t); if(SIM.BAL.towerPer>0){ d.tw=SIM.capTowerCount(t); d.tcp=SIM.teamTowerCap(t); }
+    if(G.spec) d.sp=G.spec.filter(q=>(q.holder>>2)===t).map(q=>({id:q.id,h:q.holder,f:q.for,u:q.used?1:0,b:q.bank?1:0,n:q.mon?q.mon.name||'':'',sp:q.mon?q.mon.sp:0,st:q.mon?q.mon.st:0,ra:q.mon?q.mon.race:''})); }
   return d;
 }
 function pubLobby(){ HOST.be.set(TB+'/st',stDoc()).catch(()=>{}); [0,1,2,3].forEach(t=>HOST.be.set(TB+'/tm/'+t,teamDoc(t)).catch(()=>{})); }
@@ -565,6 +652,7 @@ function tick(){
     if(G.over) finishMatch();
   }
   if(panelDirty&&!M.busy){ panelDirty=false; renderSide(); }
+  sndTick();
 }
 // 全自動:ロビーの締め切りを決める(全員が役割と3枠を決めたら、残り10秒に縮める)
 function autoLobby(t){
@@ -613,11 +701,12 @@ function renderSide(){
   if(M.ph==='play') return renderPlay(side);
   if(M.ph==='result') return renderResult(side);
 }
+const spPick0=s=>{ const k=M.spm[s]||''; if(k[0]==='m'){ const m=(MONS[s]||[]).find(x=>'m'+x.i===k); if(m) return m.name; } if(k.startsWith('s:')) return stdOf(k.slice(2)).name+'(標準)'; return MONS[s]?(MONS[s].length?'おまかせ':'標準'):'読みこみ中'; };
 function roster(t,withMoney){
   const ms=membersOf(t), byRole={}; ms.forEach(s=>{ if(M.role[s]) byRole[M.role[s]]=s; });
   const tm=G&&M.ph!=='lobby'?teamDoc(t):null;
   const rows=ROLES.map(r=>{ const s=byRole[r];
-    return `<li><span class="rl ${r}">${RN[r]}</span>${s?`${esc(nm(s))}<span class="od ${isHere(s)?'y':''}">●</span>`:'<span style="color:#9aa4b8">CPU</span>'}${tm&&r!=='cmd'?`<span class="sp"></span><span>${yen(tm.w[r])}G</span>`:''}</li>`; }).join('');
+    return `<li><span class="rl ${r}">${RN[r]}</span>${s?`${esc(nm(s))}<span class="od ${isHere(s)?'y':''}">●</span>${C.spu&&M.ph==='lobby'?`<small style="color:#9a6b00">★${esc(spPick0(s))}</small>`:''}`:'<span style="color:#9aa4b8">CPU</span>'}${tm&&r!=='cmd'?`<span class="sp"></span><span>${yen(tm.w[r])}G</span>`:''}</li>`; }).join('');
   const free=ms.filter(s=>!M.role[s]);
   return `<div class="tcard" style="border-color:${TC[t]}"><h3><span style="color:${TC[t]}">■</span>${C.tmode==='self'?HAN(t)+' ':''}${TN[t]}チーム <small style="color:var(--soft)">${ms.length}人</small></h3>
     <ul>${rows}${free.length?`<li style="color:#c8102e">役割まだ:${free.map(s=>esc(nm(s))).join('・')}</li>`:''}</ul>${tm?`<div class="note" style="margin:2px 0 0">金庫 <b>${yen(tm.bank)}G</b> ・ 狙う:${tm.tg>=0?TN[tm.tg]:'-'} ・ 金鉱 ${tm.mn}/${MINE.max} ・ 陣地 ${tm.bk||9}マス${tm.al?'':' ・ <b style="color:#c8102e">脱落</b>'}</div>`
@@ -642,7 +731,9 @@ function renderLobby(side){
       ${NORMAL?`<span>全自動</span><label style="font-weight:800"><input type="checkbox" id="full" ${C.full?'checked':''} style="width:auto"> 先生が押さなくても時間で始める</label>
       <span>役割を選ぶ時間(秒)</span><input id="fwait" type="number" min="20" max="300" step="10" value="${C.fwait}">
       <span>結果を見せる時間(秒)</span><input id="rwait" type="number" min="5" max="120" step="5" value="${C.rwait}">`:''}
+      <span>スペシャルユニット</span><select id="spu"><option value="0"${C.spu?'':' selected'}>なし(ふつう)</option><option value="1"${C.spu?' selected':''}>あり(特別なとき)</option></select>
       <span>CPUの強さ</span><select id="cpu">${['よわい','ふつう','つよい'].map((x,i)=>`<option value="${i}"${+C.cpu===i?' selected':''}>${x}</option>`).join('')}</select></div>
+      ${C.spu?`<p class="note" style="color:#9a6b00"><b>スペシャルユニット:あり</b>。役割を選ぶときに、モンスターバトルで育てているモンスターを1体選びます(いない人は標準モンスター)。試合中に1回だけ ${SIM.SPU.cost}G でしょうかんできます。CPUの役割の分は司令塔(司令塔がCPUならチームの生徒)が持ち、金庫から払います。</p>`:''}
       <p class="note"><b>${SIM.RULE_NAMES[C.bal]}</b>:${SIM.RULE_DESC[C.bal]}。うまくいかないときは「今までのルール」にもどせます。</p>
       <p class="note">クリスタルの場所は、各チームの司令塔がiPadで決めます(決めなかったチームはランダム)。まわりの3×3マスが最初の陣地で、工兵がゴールドでとなりのマスを広げます。</p>
       <p class="note">参加料の合計 <b>${yen(pool)}枚</b> を、1位60%・2位30%・3位10%・4位0% でチームに配り、チームの中で同じ枚数ずつ分けます(人のいるチームだけで順位を数えます)。${short.length?`<br>参加料に足りない ${short.length}人 は、持っている分だけ払います。`:''}</p>
@@ -661,6 +752,7 @@ function renderLobby(side){
   $('#fee').onchange=e=>{ C.fee=Math.max(0,Math.floor(+e.target.value||0)); saveCfg(); lobbyDirty=panelDirty=true; };
   $('#map').onchange=e=>{ C.map=e.target.value; saveCfg(); newPreview(); panelDirty=true; };
   $('#cpu').onchange=e=>{ C.cpu=+e.target.value; saveCfg(); };
+  $('#spu').onchange=e=>{ C.spu=+e.target.value?1:0; saveCfg(); if(C.spu) loadMons(true); people().forEach(writeMe); pubLobby(); lobbyDirty=panelDirty=true; };
   if($('#full')){ $('#full').onchange=e=>{ C.full=e.target.checked?1:0; saveCfg(); M.adl=0; pubLobby(); panelDirty=true; };
     $('#fwait').onchange=e=>{ C.fwait=Math.max(20,Math.min(300,Math.floor(+e.target.value||60))); saveCfg(); M.adl=0; panelDirty=true; };
     $('#rwait').onchange=e=>{ C.rwait=Math.max(5,Math.min(120,Math.floor(+e.target.value||20))); saveCfg(); }; }
@@ -704,7 +796,8 @@ async function startMatch(auto){
     M.paid={}; M.pool=0; M.got={};
     for(const s of inT){ let p=Math.min(fee,bal(s)); if(p>0){ try{ await moveMedals(s,-p); }catch(e){ p=0; } } M.paid[s]=p; M.pool+=p; }
     if(NORMAL) await HOST.be.set(HOST.S+'/tbhold',M.paid).catch(()=>{}); else await saveCB({tb:{fee:M.paid,at:now()}});
-    G=SIM.newGame({mode:'team',map:M.map,seed:M.seed,prep:TEAM_CFG.prep,cpuLevel:clamp(+C.cpu||0,0,2),decks,humans,rule:C.bal,spotRule:C.spot,spots:[0,1,2,3].map(t=>spotOK(t,M.spot[t])?M.spot[t]:null)});
+    if(C.spu) await loadMons();
+    G=SIM.newGame({mode:'team',map:M.map,seed:M.seed,prep:TEAM_CFG.prep,cpuLevel:clamp(+C.cpu||0,0,2),decks,humans,rule:C.bal,spotRule:C.spot,spots:[0,1,2,3].map(t=>spotOK(t,M.spot[t])?M.spot[t]:null),specials:C.spu?buildSpecials(humans):null});
     G.zones=[0,4,8,12].map(i=>G.L.zones[i]);
     M.ph='play'; M.res=null; M.adl=0; acc=0; lastMsgT=-1;
     people().forEach(writeMe); HOST.be.set(TB+'/st',stDoc()).catch(()=>{}); lobbyDirty=panelDirty=true;
@@ -752,6 +845,7 @@ async function nextMatch(){
   M.ph='lobby'; M.adl=0; M.rdl=0; G=null; M.slot={}; M.paid={}; M.pool=0; M.got={}; M.res=null; M.role={}; M.deck={}; lastMsgT=-1;
   await HOST.be.remove(TB+'/f').catch(()=>{});
   newPreview(); if(C.tmode==='auto') autoTeams(true); people().forEach(writeMe); HOST.be.set(TB+'/st',stDoc()).catch(()=>{}); pubLobby(); lobbyDirty=panelDirty=true;
+  if(C.spu) loadMons(true);
 }
 async function stopNormal(){
   if(M.ph==='play') return toast('試合が終わってから止めてください(中止もできます)');
@@ -804,6 +898,15 @@ async function padReq(sid,r){
     const k=[Math.floor(+r.gx),Math.floor(+r.gy)]; if(!spotOK(tm,k)) return {ok:false,msg:REASON.spot};
     M.spot[tm]=k; lobbyDirty=panelDirty=true; return {ok:true,msg:'クリスタルの場所を決めました'};
   }
+  if(t==='g:spm'){
+    if(M.ph!=='lobby') return {ok:false,msg:'試合中は変えられません'};
+    if(!C.spu) return {ok:false,msg:'今回はスペシャルユニットはありません'};
+    const k=String(r.k||''); let n='';
+    if(k[0]==='m'){ const m=(MONS[sid]||[]).find(x=>'m'+x.i===k); if(!m) return {ok:false,msg:'そのモンスターは見つかりません'}; n=m.name; }
+    else if(k.startsWith('s:')&&SIM.SP_STD[k.slice(2)]) n=stdOf(k.slice(2)).name+'(標準モンスター)';
+    else return {ok:false,msg:'モンスターを選んでください'};
+    M.spm[sid]=k; writeMe(sid); panelDirty=true; return {ok:true,msg:n+'をスペシャルユニットにしました'};
+  }
   if(t==='g:deck'){
     if(M.ph!=='lobby') return {ok:false,msg:'試合中は変えられません'};
     const role=M.role[sid]; if(!role||role==='cmd') return {ok:false,msg:'先に役割を選んでください'};
@@ -819,6 +922,7 @@ async function padReq(sid,r){
   else if(t==='g:give') why=SIM.giveGold(p,r.r,r.a);
   else if(t==='g:target') why=SIM.setTarget(p,+r.tg);
   else if(t==='g:courier') why=SIM.sendCourier(p);
+  else if(t==='g:spu') why=SIM.summonSpecial(p,Math.floor(+r.id),String(r.ra||''));
   else if(t==='g:up'||t==='g:sell'){ const s=G.structs.find(x=>x.id===+r.id&&!x.dead); if(!s||s.owner!==slot) return {ok:false,msg:'自分の建物ではありません'};
     why=t==='g:up'?SIM.upgradeStruct(p,s):SIM.sellStruct(p,s); if(why==='x') return {ok:false,msg:t==='g:up'?'これ以上強くできません':'売れません'}; }
   else return {ok:false,msg:'その操作はできません'};
@@ -840,7 +944,7 @@ async function viewMain(){
   V.be.on(T+'/f',v=>{ if(!v) return; const t=now(), o=t-v.t; S.off=S.off==null||o<S.off?o:S.off+(o-S.off)*0.01; S.F.push(decodeFrame(v)); if(S.F.length>8) S.F.shift(); });
   const draw=()=>{ const c=ctx; c.setTransform(c.D,0,0,c.D,0,0); const W=c.W,H=c.H;
     if(!S.R||!S.st){ c.fillStyle='#0b0e15'; c.fillRect(0,0,W,H); otxt(c,'タワーバトル チーム戦 ・ 始まるまで待っています',W/2,H/2,28,'#fff'); }
-    else { const R=frameR(S.R,S.st.ph==='lobby'?[]:S.F,S.off), v=fitView(R,W,H-58); v.y-=58/v.z; drawWorld(c,R,v,W,H);
+    else { const R=frameR(S.R,S.st.ph==='lobby'?[]:S.F,S.off); R.spi=S.st.spi; const v=fitView(R,W,H-58); v.y-=58/v.z; drawWorld(c,R,v,W,H);
       const names={}; if(S.st.ph==='lobby') [0,1,2,3].forEach(t=>names[t]=`${S.st.tm==='self'?HAN(t)+' ':''}${TN[t]}チーム(${(S.st.n||[])[t]||0}人)`);
       drawHud(c,R,W,{names,big:S.st.ph==='lobby'?'チーム分け中':S.st.ph==='result'?'試合終了':null,msgs:(S.st.ms||[]).filter(m=>R.t-m.t<5)});
       if(S.st.ph==='result'&&S.st.res){ M.res=S.st.res; drawResultOverlay(c,W,H); } }
@@ -904,7 +1008,7 @@ function padRender(){
 function lobbyRender(){
   P.ctx=null; document.body.classList.remove('playing');
   const me=P.me, st=P.st, tm=P.tm||{roles:{}};
-  const key=JSON.stringify(['lobby',me.team,me.role,me.deck,tm.roles,st.fee,me.b,P.pick,st.rule,st.map,st.seed,st.tm,me.team===-2?st.n:0,st.bal,st.auto]); if(key===P.lastKey) return; P.lastKey=key; P.lctx=null;
+  const key=JSON.stringify(['lobby',me.team,me.role,me.deck,tm.roles,st.fee,me.b,P.pick,st.rule,st.map,st.seed,st.tm,me.team===-2?st.n:0,st.bal,st.auto,st.spu,me.spl,me.spm,me.spr]); if(key===P.lastKey) return; P.lastKey=key; P.lctx=null;
   if(me.team===-2) return hanPick();
   if(me.team<0) return void (app.innerHTML=`<div class="pwrap"><div class="pc"><h2>あなたは観戦です</h2><p class="note">今回の試合はプロジェクターで観戦してね。参加料は払わず、メダルはそのままです(いま ${yen(me.b)}枚)。</p></div></div>`);
   const col=TC[me.team], role=me.role;
@@ -923,6 +1027,7 @@ function lobbyRender(){
     ${role==='cmd'&&st.rule&&st.rule!=='fixed'?`<div class="pc"><h2>クリスタルの場所を決める</h2><p class="note">光っている場所から1つタップしてね。まわりの3×3マスが最初の陣地になり${SIM.BAL.mineTerr>0?'ます':'、金鉱はその中にだけ建てられます'}。決めないとランダムになります。</p>
       <div style="position:relative;height:min(440px,60vw);border-radius:14px;overflow:hidden"><canvas id="lcv" style="position:absolute;inset:0;width:100%;height:100%;touch-action:none"></canvas></div></div>`
      :st.rule&&st.rule!=='fixed'&&role?'<div class="pc"><p class="note" style="margin:0">クリスタルの場所は、司令塔がiPadで決めます。</p></div>':''}
+    ${st.spu?spLobbyHtml(me,role):''}
     ${role&&role!=='cmd'?`<div class="pc"><h2>3枠を選ぶ(${P.pick.length}/3)${done?' <small style="color:#7be07b">決定ずみ</small>':''}</h2>
       ${role==='eng'?'<p class="note">工兵は、選んだ罠3つに加えて「壁」と「障害物」をいつでも置けます。陣地を広げる(となりのマスをゴールドで取る)のも工兵の仕事です。</p>':''}
       <div class="cards">${cards}</div>
@@ -931,8 +1036,23 @@ function lobbyRender(){
   app.querySelectorAll('[data-r]').forEach(b=>b.onclick=async()=>{ const r=await act('g:role',{r:b.dataset.r}); if(r&&r.ok){ P.pick=[]; P.lastKey=''; } });
   app.querySelectorAll('[data-k]').forEach(b=>b.onclick=()=>{ const k=b.dataset.k, i=P.pick.indexOf(k); if(i>=0) P.pick.splice(i,1); else if(P.pick.length<3) P.pick.push(k); else { P.pick.shift(); P.pick.push(k); } P.lastKey=''; lobbyRender(); });
   const dg=$('#deckGo'); if(dg) dg.onclick=()=>act('g:deck',{k:P.pick});
+  app.querySelectorAll('[data-spm]').forEach(b=>b.onclick=()=>act('g:spm',{k:b.dataset.spm}));
   const hr=$('#hanRe'); if(hr) hr.onclick=()=>act('g:team',{han:-2});
   const lc=$('#lcv'); if(lc){ P.lctx=setupCanvas(lc); lc.addEventListener('pointerup',lobbyTap); }
+}
+// ロビー:スペシャルユニットにするモンスターを選ぶ
+const stars=n=>'★'.repeat(n)+'☆'.repeat(5-n);
+function spLobbyHtml(me,role){
+  const list=me.spl||[], cur=me.spm||'';
+  const own=list.map(m=>`<button class="card mon ${cur===m.k?'on':''}" data-spm="${esc(m.k)}"><img src="${monImg(m.sp,m.st)}" alt=""><b>${esc(m.n)}</b><i>${stars(m.s)}</i><small>${esc(SIM.SP_RACE_NAMES[m.ra]||'')}・${esc(SIM.SP_RACE_DESC[m.ra]||'')}${m.el?'<br>'+esc(SIM.SP_EL_NAMES[m.el]||''):''}</small></button>`).join('');
+  const std=SIM.SP_RACES.map(ra=>{ const d=SIM.SP_STD[ra], k='s:'+ra;
+    return `<button class="card mon ${cur===k?'on':''}" data-spm="${k}"><img src="${monImg(d.sp,1)}" alt=""><b>${esc(monName(d.sp,1))}</b><i>標準</i><small>${esc(SIM.SP_RACE_NAMES[ra])}・${esc(SIM.SP_RACE_DESC[ra])}</small></button>`; }).join('');
+  const pick=list.find(m=>m.k===cur), pickS=cur.startsWith('s:')?monName(SIM.SP_STD[cur.slice(2)].sp,1)+'(標準)':'';
+  return `<div class="pc" style="border-color:#f2b705"><h2>★ スペシャルユニットを選ぶ</h2>
+    <p class="note">モンスターバトルで育てているモンスターを1体選んでね。試合中に <b>1回だけ・${SIM.SPU.cost}G</b> でしょうかんできます(どの役割でもOK)。自分のチームの陣地にいるあいだは、敵のユニットを自分から攻撃します。${role==='cmd'?'<br>司令塔は、CPUが担当する役割の分も持ちます(試合中に標準モンスターから選んで、金庫から払います)。':''}</p>
+    <p class="note" style="color:#ffd86b">いま:<b>${pick?esc(pick.n):pickS?esc(pickS):list.length?'まだ(選ばないと いちばん強いモンスター)':'まだ(選ばないと 標準モンスター)'}</b></p>
+    ${!me.spr?'<p class="note">モンスターを読みこんでいます…</p>':list.length?`<h4 style="margin:6px 0">自分のモンスター</h4><div class="cards">${own}</div>`:'<p class="note">モンスターバトルのモンスターがいないので、標準モンスターから選んでね。</p>'}
+    <h4 style="margin:10px 0 6px">標準モンスター</h4><div class="cards">${std}</div></div>`;
 }
 // ロビー:自分で班を選ぶ(先生が「iPadで班を選ぶ」にしたとき)
 function hanPick(){
@@ -975,6 +1095,7 @@ function playRender(){
   const deck=role&&role!=='cmd'?SIM.roleDeck(role,Array.isArray(me.deck)?me.deck:null):null;
   const card=(k,o)=>{ const i=k==='mine'?MINE:(TT[k]||TRAPS[k]||UT[k]); return `<button class="card" data-c="${k}"><img src="${sprSrc(k==='block'?'ob_'+P.R.map+'_sm':k)}" alt=""><b>${esc(i.sn||i.name)}</b><i data-cost="${k}">${k==='mine'?'':i.cost+'G'}</i></button>`; };
   let side='';
+  const spb=st.spu&&role?'<div id="spBox"></div>':'';
   if(!role) side=`<div class="money"><span>観戦中</span></div><p class="note">プロジェクターでも見られます。</p>`;
   else if(role==='front') side=`<div class="money"><span>前線のゴールド</span><b id="wal">0</b></div><h4>タップで出撃(自分のクリスタルから)</h4><div class="cards">${deck.atk.map(k=>card(k)).join('')}</div>
     <div class="selm" id="tgtInfo"></div>`;
@@ -991,6 +1112,7 @@ function playRender(){
       <span id="ptime">-</span><span class="hpb">${[0,1,2,3].map(t=>`<span title="${TN[t]}"><i id="hp${t}" style="background:${TC[t]};width:100%"></i></span>`).join('')}</span></div>
     <div class="pmap"><canvas id="pcv"></canvas><div class="vbtn"><button id="vZone">自陣</button><button id="vAll">全体</button></div><div class="hint" id="hint" hidden></div></div>
     <div class="pside">${side}</div></div>`;
+  { const mo=app.querySelector('.pside .money'); if(spb&&mo) mo.insertAdjacentHTML('afterend',spb); }
   P.lctx=null; P.ctx=setupCanvas($('#pcv')); P.sel=null; P.selS=null; P.cam=role==='front'||!role?'all':'zone';
   const setCam=c=>{ P.cam=c; $('#vZone').setAttribute('aria-pressed',c==='zone'); $('#vAll').setAttribute('aria-pressed',c==='all'); };
   setCam(P.cam); $('#vZone').onclick=()=>setCam('zone'); $('#vAll').onclick=()=>setCam('all');
@@ -1039,6 +1161,7 @@ function updPlay(){
     const cb=$('#cour'); if(cb){ cb.disabled=!(F&&F.it)||!!tm.cour||(tm.bank||0)<COURIER.cost; cb.textContent=tm.cour?'回収隊が向かっています':F&&F.it?`アイテムに回収隊を送る(${COURIER.cost}G)`:'アイテムが出たら回収隊を送れます'; }
   }
   { const tn=$('#twN'); if(tn) tn.innerHTML=tm.tcp!=null?`タワー <b>${tm.tw||0}/${tm.tcp}</b>(陣地${SIM.BAL.towerPer}マスにつき1つ。壁・障害物は数えない。強化はいくらでもできる)`:''; }
+  spBoxUpd(tm,gold,F);
   if(role==='front'){ const ti=$('#tgtInfo'); if(ti) ti.innerHTML=tm.tg>=0?`狙う相手:<b style="color:${TC[tm.tg]}">${TN[tm.tg]}チーム</b>(司令塔が決める)`:''; }
   const sb=$('#selBox');
   if(sb){ const s=P.selS!=null&&R?R.structs.find(x=>x.id===P.selS):null;
@@ -1053,10 +1176,28 @@ function updPlay(){
     else if(tm.al===0) m='クリスタルがこわれました…';
     h.hidden=!m; h.textContent=m; }
 }
+// 試合中:自分が持っているスペシャルユニット(自分の分+CPUの役割の分)
+function spBoxUpd(tm,gold,F){
+  const box=$('#spBox'); if(!box) return;
+  const me=P.me, mine=(tm.sp||[]).filter(q=>q.h===me.slot), pre=!F||F.g<(P.st.prep||30), bank=tm.bank||0, cost=SIM.SPU.cost;
+  if(!mine.length){ if(box.dataset.k!=='0'){ box.dataset.k='0'; box.innerHTML=''; } return; }
+  const k=JSON.stringify([mine,pre,P.spOpen,gold>=cost,bank>=cost,tm.al]);
+  if(box.dataset.k===k) return; box.dataset.k=k;
+  const rows=mine.map(q=>{ const who=q.f===q.h?'':`(CPUの${RN[SIM.ROLES[q.f&3]]}の分・金庫から)`, can=!q.u&&!pre&&tm.al!==0&&(q.b?bank:gold)>=cost;
+    if(q.u) return `<div class="spc done">${q.sp?`<img src="${monImg(q.sp,q.st)}" alt="">`:''}<span><b>${esc(q.n||'スペシャルユニット')}</b><small>しょうかんしました${who}</small></span></div>`;
+    if(!q.sp){ // CPUの分:標準モンスターから選ぶ
+      const open=P.spOpen===q.id;
+      return `<button class="spc" data-spo="${q.id}" ${can?'':'style="opacity:.55"'}><span style="font-size:30px;width:48px;text-align:center">★</span><span><b>標準モンスターをよぶ</b><small>${who} ・ 金庫 ${yen(bank)}G${open?' ・ 下から選んでね':' ・ タップして選ぶ'}</small></span><i>${cost}G</i></button>`
+        +(open?`<div class="cards" style="grid-template-columns:repeat(3,minmax(0,1fr))">${SIM.SP_RACES.map(ra=>{ const d=SIM.SP_STD[ra]; return `<button class="card mon" data-spu="${q.id}" data-ra="${ra}" ${can?'':'style="opacity:.55"'}><img src="${monImg(d.sp,1)}" alt=""><b style="font-size:12px">${esc(SIM.SP_RACE_NAMES[ra])}</b><small>${esc(SIM.SP_RACE_DESC[ra])}</small></button>`; }).join('')}</div>`:''); }
+    return `<button class="spc" data-spu="${q.id}" ${can?'':'style="opacity:.55"'}><img src="${monImg(q.sp,q.st)}" alt=""><span><b>${esc(q.n)}</b><small>${esc(SIM.SP_RACE_NAMES[q.ra]||'')}${who}${pre?' ・ 準備中はよべません':''}</small></span><i>${cost}G</i></button>`; }).join('');
+  box.innerHTML=`<div class="spbox"><h4>★ スペシャルユニット(1試合1回)</h4>${rows}</div>`;
+  box.querySelectorAll('[data-spo]').forEach(b=>b.onclick=()=>{ const id=+b.dataset.spo; P.spOpen=P.spOpen===id?null:id; box.dataset.k=''; updPlay(); });
+  box.querySelectorAll('[data-spu]').forEach(b=>b.onclick=async()=>{ const r=await act('g:spu',{id:+b.dataset.spu,ra:b.dataset.ra||''}); if(r&&r.ok){ P.spOpen=null; ptoast('しょうかんした！'); } });
+}
 function padDraw(){
   const c=P.ctx, R=P.R; if(!c||!R||!$('#pcv')) return;
   c.setTransform(c.D,0,0,c.D,0,0);
-  frameR(R,P.F,P.off);
+  frameR(R,P.F,P.off); R.spi=P.st&&P.st.spi;
   const v=padView(), t=P.me?P.me.team:-1;
   const sel=P.selS!=null?R.structs.find(x=>x.id===P.selS):null;
   drawWorld(c,R,v,c.W,c.H,{hi:t>=0?t:null,core:P.sel==='mine'&&!(SIM.BAL.mineTerr>0)?t:null,claim:P.sel==='claim'?{list:claimable(R,t),price:(P.tm&&P.tm.tc)||TERR.base}:null,sel});

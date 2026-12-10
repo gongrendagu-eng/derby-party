@@ -399,6 +399,48 @@ const BAL = { mineTerr: 0, mineMax: 6, towerPer: 0, towerMin: 0, dragonCap: 0, b
 // bounty: gold paid into the attacking team's safe per point of damage dealt to an enemy crystal
 // rankDmg: >0 = at time-up, alive teams are ranked by crystal HP share + rankDmg x (damage dealt to enemy crystals / crystal max HP)
 const BIG = { dragon: 1, orc: 1 };
+// ===================== special units (モンスターバトルのモンスター) =====================
+// 先生のロビーで「スペシャルユニット:あり」のときだけ。1人1回・300G。どの役割でも持てる。CPUの役割の分は司令塔(司令塔がCPUならチームの生徒)が持ち、金庫から払う。
+// 能力 r = モンスターバトルの能力 ÷ 最終の上限(HP450・ほか150)。標準モンスターは r=0.45 で、倍率 = K^(重み×(r−0.45))。K=1.4(育てた最終が生まれたての約1.9倍)。2026-12-10 のシミュレーションで決めた。
+const SPU = { cost: 300, K: 1.4, ref: 0.45, hp: 900, dps: 40, spd: 52, h: 90, home: 420, uagg: 200, max: 16, W: { hp: 0.35, atk: 0.35, def: 0.15, spd: 0.15 } };
+const MON_CAP = { hp: 450, mp: 150, atk: 150, def: 150, spd: 150, int: 150 };
+const SP_RACES = ['slime', 'dragon', 'beast', 'bird', 'bug', 'plant', 'water', 'matter', 'demon'];
+const SP_RACE_NAMES = { slime: 'スライム系', dragon: 'ドラゴン系', beast: 'けもの系', bird: 'とり系', bug: 'むし系', plant: 'しょくぶつ系', water: 'みず系', matter: 'ぶっしつ系', demon: 'あくま系' };
+const SP_RACE_DESC = { slime: '1回だけHP1でたえる', dragon: '遠くから まとめて燃やす', beast: '【迎撃】足が速い', bird: '【迎撃】空を飛ぶ', bug: '攻撃で どくにする', plant: 'HPが少しずつ回復', water: 'まわりの味方を回復', matter: 'かたくて建物に強い', demon: '障害物・罠をすりぬける' };
+const SP_EL = ['fire', 'ice', 'thunder', 'wind', 'heal'];
+const SP_EL_NAMES = { fire: 'ほのお(範囲攻撃)', ice: 'こおり(敵を遅くする)', thunder: 'いかずち(となりの敵にも)', wind: 'かぜ(攻撃アップ)', heal: '回復(まわりの味方)' };
+// 標準モンスター(大人の姿・能力はふつう)。モンスターがいない生徒と、CPUの役割の分に使う
+const SP_STD = { slime: { sp: 51, el: null }, dragon: { sp: 1, el: 'fire' }, beast: { sp: 4, el: 'thunder' }, bird: { sp: 15, el: 'wind' }, bug: { sp: 66, el: null }, plant: { sp: 72, el: null }, water: { sp: 27, el: 'thunder' }, matter: { sp: 75, el: null }, demon: { sp: 79, el: null } };
+function stdMon(race) { const d = SP_STD[race] || SP_STD.slime, r = {}; for (const k in MON_CAP) r[k] = SPU.ref; return { sp: d.sp, st: 1, race: SP_STD[race] ? race : 'slime', el: d.el, r, std: 1 }; }
+// mon = {sp, st, race, el, r:{hp,mp,atk,def,spd,int}} -> {T: ユニットの数値, sp: 特別な効果}
+function spDef(mon) {
+  const r = k => Math.max(0, Math.min(1, +((mon.r || {})[k]) || 0)), mul = k => Math.pow(SPU.K, SPU.W[k] * (r(k) - SPU.ref));
+  const sk = 0.6 + 0.8 * (r('int') + r('mp')) / 2;
+  const T = { name: mon.name || 'スペシャル', cost: SPU.cost, hp: SPU.hp * mul('hp'), spd: SPU.spd * mul('spd'), dps: SPU.dps * mul('atk'), range: 30, aggro: 150, uagg: SPU.uagg, sm: 2.0, inc: 0, h: SPU.h, fly: false, nf: 1, special: true };
+  const sp = { armor: 1 / mul('def'), regen: 0, endure: false, slow: 0, poison: 0, chain: 0 };
+  switch (mon.race) {
+    case 'slime': sp.endure = true; T.hp *= 1.1; break;
+    case 'dragon': T.ranged = true; T.range = 80; T.splash = 55; T.dps *= 0.9; break;
+    case 'beast': T.intercept = true; T.uagg = 240; T.spd *= 1.35; T.dps *= 1.2; break;
+    case 'bird': T.fly = true; T.intercept = true; T.uagg = 220; T.spd *= 1.2; T.hp *= 0.55; T.dps *= 0.9; break;
+    case 'bug': sp.poison = 10 * sk; T.hp *= 1.15; T.dps *= 1.05; break;
+    case 'plant': sp.regen = 0.006 * sk; break;
+    case 'water': T.heal = { r: 90, hps: 12 * sk }; sp.regen = 0.005; break;
+    case 'matter': sp.armor *= 0.88; T.sm = 2.4; T.spd *= 0.85; break;
+    case 'demon': T.phase = true; T.dps *= 1.1; T.hp *= 1.05; break;
+  }
+  switch (mon.el) {
+    case 'fire': if (!T.splash) T.splash = 40 * sk; break;
+    case 'ice': sp.slow = 1 - 0.4 * sk; break;
+    case 'thunder': sp.chain = 0.4 * sk; break;
+    case 'wind': T.dps *= 1 + 0.12 * sk; break;
+    case 'heal': if (!T.heal) T.heal = { r: 80, hps: 8 * sk }; break;
+  }
+  return { T, sp };
+}
+// 16体ぶんの枠(試合ごとに中身を書きかえる)。iPad・観戦でも同じ番号になるように最初から入れておく
+const SP_BASE = { name: 'スペシャル', cost: 300, hp: 900, spd: 52, dps: 40, range: 30, aggro: 150, uagg: 200, sm: 2, inc: 0, h: 90, fly: false, nf: 1, special: true, desc: 'モンスターバトルのモンスター' };
+for (let i = 0; i < SPU.max; i++) { UT['sp' + i] = Object.assign({}, SP_BASE); BIG['sp' + i] = 1; }
 // ---- rule sets the teacher picks in the lobby. 'new' = the combination chosen from the 2026-12-04 simulation, 'old' = the rules before it
 const RULES = {
   old: { mineTerr: 0, towerPer: 0, towerMin: 0, blockInc: 0, dragonCap: 0, bigBonus: 1, bigGrow: 1, lancePct: 0, lanceMul: 1, healFollow: false, healPct: 0, cleanse: false, huntHealer: false, boomGrow: false, lancer: false },
@@ -494,6 +536,12 @@ function newGame(opts) {
   const dk = opts.decks || [];
   for (const p of G.players) p.deck = mk === 'team' ? roleDeck(p.role, dk[p.id]) : deckOK(dk[p.id]) ? copyDeck(dk[p.id]) : copyDeck(DECK_PRESETS[(G.rng() * DECK_PRESETS.length) | 0]);
   if (mk === 'team') for (const t of G.teams) t.target = firstEnemyTeam(t.id);
+  // スペシャルユニット: opts.specials = [{holder: 持つ人のスロット, for: だれの分(スロット), mon: モンスター(なし=しょうかんのときに標準モンスターから選ぶ), bank: 金庫から払う}]
+  G.spec = null;
+  if (mk === 'team' && Array.isArray(opts.specials) && opts.specials.length) {
+    G.spec = opts.specials.slice(0, SPU.max).map((q, i) => ({ id: i, holder: q.holder, for: q.for != null ? q.for : q.holder, mon: q.mon || null, bank: !!q.bank, used: false, uid: 0, name: q.name || '' }));
+    for (let i = 0; i < SPU.max; i++) { UT['sp' + i] = Object.assign({}, SP_BASE); BIG['sp' + i] = 1; }
+  }
   return G;
 }
 function firstEnemyTeam(team, fx, fy) {
@@ -801,6 +849,43 @@ function sendUnit(p, type) {
   G.units.push(u);
   return null;
 }
+// スペシャルユニットをしょうかんする(1人1回)。race = 標準モンスターから選ぶとき(モンスターが決まっていない分)の種族
+function summonSpecial(p, id, race) {
+  if (!G || G.over) return 'x';
+  const S = G.spec && G.spec[id]; if (!S || S.holder !== p.id) return 'spno';
+  if (S.used) return 'spused';
+  if (!G.teams[p.team].alive) return 'dead';
+  if (G.t < G.prep) return 'prep';
+  let mon = S.mon; if (!mon) { if (!SP_STD[race]) return 'sprace'; mon = stdMon(race); }
+  const payer = S.bank ? roleP(p.team, 'cmd') : p;   // 司令塔のゴールド = チーム金庫
+  if (payer.gold < SPU.cost) return 'gold';
+  const dest = targetTeamOf(p); if (dest < 0) return 'x';
+  const key = 'sp' + id, d = spDef(mon);
+  UT[key] = Object.assign({}, SP_BASE, d.T); BIG[key] = 1;
+  payer.gold -= SPU.cost; p.st.spu = (p.st.spu || 0) + 1;
+  const [sx, sy] = spawnPos(p.team), m = 1 + (hpMult(G.t) - 1) * BAL.bigGrow, T = UT[key];
+  const u = {
+    id: G.nextId++, type: key, team: p.team, owner: p.id, x: sx, y: sy, hp: T.hp * m, max: T.hp * m, fly: !!T.fly,
+    dest, tgt: null, utgt: null, chase: false, rt: 0, stun: 0, stunK: null, slowT: 0, slowF: 1, weakT: 0, poT: 0, poDps: 0, poOwner: p.id,
+    phase: !!T.phase, face: G.teams[p.team].crystal.x > G.W / 2 ? -1 : 1, atk: 0, dead: false, wp: null, born: G.t, sp: d.sp
+  };
+  G.units.push(u);
+  S.used = true; S.mon = mon; S.uid = u.id;
+  msg('★' + TEAM_NAMES[p.team] + 'チームの ' + (mon.name || T.name) + ' がしょうかんされた！', '#ffd23f');
+  fx({ k: 'ring', x: sx, y: sy, r: 90, dur: 0.8, col: '#ffd23f' }); fx({ k: 'burst', x: sx, y: sy - 30, dur: 0.6, big: true });
+  return null;
+}
+// スペシャルユニットが自分のチームの近く(自分の陣地・クリスタルのそば)にいるか。いるあいだは迎撃役になる
+function spHome(u) {
+  if (G.terr) return G.terr.own[blockAt(u.x, u.y)] === u.team;
+  const c = G.teams[u.team].crystal; return hyp(u.x - c.x, u.y - c.y) < SPU.home;
+}
+function spHit(u, o, dmg, pl) {
+  const S = u.sp;
+  if (S.slow) { o.slowF = o.slowT > 0 ? Math.min(o.slowF, S.slow) : S.slow; o.slowT = Math.max(o.slowT, 1.0); }
+  if (S.poison) { o.poT = 4; o.poDps = Math.max(o.poDps || 0, S.poison * o.max / (UT[o.type].hp || 1)); o.poOwner = pl ? pl.id : o.poOwner; }
+  if (S.chain) { let n = 0; for (const v of G.units) { if (n >= 2) break; if (v !== o && !v.dead && v.team !== u.team && hostileTeam(u.team, v.team) && hyp(v.x - o.x, v.y - o.y) < 80) { dmgUnit(v, dmg * S.chain, pl); n++; if (tick(3, STEP)) fx({ k: 'bolt', x: o.x, y: o.y - 10, x2: v.x, y2: v.y - 10, dur: 0.2 }); } } }
+}
 function hostileTeam(a, b) { return a !== b && G.teams[b].alive; }
 function tick(rate, dt) { return ((G.t * rate) | 0) !== (((G.t - dt) * rate) | 0); }
 function lineClear(x0, y0, x1, y1) {
@@ -819,7 +904,7 @@ function acquireUnitTarget(u, T) {
   const free = u.fly || u.phase;
   for (const o of G.units) {
     if (o.dead || o.team === u.team || !hostileTeam(u.team, o.team) || !canHit(T, o)) continue;
-    if (!T.intercept && o.utgt !== u) continue;   // attackers ignore enemy units unless that unit is attacking them
+    if (!T.intercept && !(u.sp && spHome(u)) && o.utgt !== u) continue;   // attackers ignore enemy units unless that unit is attacking them (special units intercept near home)
     const d0 = hyp(o.x - u.x, o.y - u.y);
     if (d0 >= eng) continue;
     // lancers go for big units first; with huntHealer, skeletons and wolves go for healers first
@@ -870,6 +955,7 @@ function explode(u) {
 }
 function updateUnit(u, dt) {
   const T = UT[u.type], pl = G.players[u.owner];
+  if (u.sp && u.sp.regen && u.hp < u.max) u.hp = Math.min(u.max, u.hp + u.max * u.sp.regen * dt);
   if (u.poT > 0) { u.poT -= dt; dmgUnit(u, u.poDps * dt, G.players[u.poOwner]); if (u.dead) return; }
   if (u.weakT > 0) u.weakT -= dt;
   if (u.stun > 0) { u.stun -= dt; return; }
@@ -908,7 +994,7 @@ function updateUnit(u, dt) {
   const weak = (u.weakT > 0 ? 0.5 : 1) * (pl && pl.bAtk > G.t ? 1.5 : 1);
   const step = T.spd * SPEEDK * (u.slowT > 0 ? u.slowF : 1) * (pl && pl.bSpd > G.t ? 1.5 : 1) * dt;
   // ---- healer escort: stay right behind the nearest friendly attacker
-  if (T.heal && BAL.healFollow) {
+  if (T.heal && BAL.healFollow && !u.sp) {
     let f = null, fd = 420;
     for (const o of G.units) if (o !== u && !o.dead && o.team === u.team && !UT[o.type].heal && !o.cour) { const d = hyp(o.x - u.x, o.y - u.y); if (d < fd) { fd = d; f = o; } }
     if (f) { if (fd > 34) moveStraight(u, f.x, f.y, Math.min(step * 1.15, fd - 30)); return; }
@@ -922,6 +1008,7 @@ function updateUnit(u, dt) {
       if (T.boom) { explode(u); return; }
       const dmg = (T.dps * TUNE.uuDps * (T.lance && BIG[o.type] ? BAL.lanceMul : 1) + (T.lance && BIG[o.type] ? BAL.lancePct * o.max : 0)) * weak * dt;
       dmgUnit(o, dmg, pl);
+      if (u.sp) spHit(u, o, dmg, pl);
       if (T.splash) {
         for (const v of G.units) if (v !== o && !v.dead && v.team !== u.team && hyp(v.x - o.x, v.y - o.y) < T.splash) dmgUnit(v, dmg * 0.5, pl);
         if (tick(7, dt)) fx({ k: 'flame', x: u.x, y: u.y - 20, x2: o.x, y2: o.y - 10, dur: 0.18 });
@@ -972,6 +1059,7 @@ function updateUnit(u, dt) {
 // ---------- towers / traps ----------
 function dmgUnit(u, amount, p) {
   if (u.dead) return 0;
+  if (u.sp) { amount *= u.sp.armor; if (u.sp.endure && u.hp - amount <= 0) { u.sp.endure = false; u.hp = 1; fx({ k: 'text', text: 'たえた！', x: u.x, y: u.y - 60, dur: 0.9 }); return amount; } }
   { const op = G.players[u.owner]; if (op && op.bDef > G.t) amount *= 0.5; }
   u.hp -= amount;
   if (p) p.st.dmg += amount;
@@ -1308,6 +1396,10 @@ function cpuTeam(p, dt) {
   c.timer = cfg.interval * (0.8 + G.rng() * 0.4);
   const mineOf = (q, kind) => G.structs.filter(s => s.owner === q.id && !s.dead && s.kind === kind);
   const S = (G.strat && G.strat[p.team]) || {};   // simulation only: how a (human-like) team plays
+  if (G.spec) for (const q of G.spec) if (q.holder === p.id && !q.used) {   // CPU(とiPadを閉じた人)のスペシャルユニット:試合中のランダムな時間にしょうかん
+    if (q.cpuAt == null) q.cpuAt = G.prep + 40 + G.rng() * 240;
+    if (G.t >= q.cpuAt) summonSpecial(p, q.id, q.mon ? null : SP_RACES[(G.rng() * SP_RACES.length) | 0]);
+  }
   if (p.role === 'front') {
     if (G.t < G.prep || (S.hold && G.t < S.hold)) return;
     if (S.only && UT[S.only] && p.deck.atk.indexOf(S.only) >= 0) {   // spam one unit: save up for it, send something else only when it is capped
@@ -1435,7 +1527,7 @@ function runGame(opts, maxSec) {
   return G;
 }
 
-const SIM = { RULES, RULE_KEYS, RULE_NAMES, RULE_DESC, setRule, capTower, unitCost, BAL, BIG, capTowerCount, teamTowerCap, mineMax, ROLES, ROLE_NAMES, TEAM_CFG, COURIER, ROLE_POOL, ROLE_FIXED, ROLE_DEFAULT, roleDeckOK, roleDeck, roleP, teamIncome, giveGold, setTarget, sendCourier, structInfo, costFor, firstEnemyTeam, inSpurt, towerRange, aheadOf, TEAM_COLORS, TEAM_NAMES, ITEMS, cellOf, towerCount, ITEM, ITEMS, ITEM_ORDER, DECK_PRESETS, airOK, deckOK, MINE, mineCount, mineCost, TUNE, newGame, stepGame, runGame, buildStruct, upgradeStruct, sellStruct, sendUnit, buildReason, getG: () => G, TT, TRAPS, UT, TOWER_ORDER, TRAP_ORDER, UNIT_ORDER, MAPS, MAP_ORDER, MODES, CELL, STEP, PREP, TIME_LIMIT, CRY_HP, hpMult, income, TERR, SPOT_RULES, SPOT_RULE_NAMES, spotsOf, crystalSpots, blockCenter, claimReason, claimBlock, claimCost, blockCount, inCore, upgradeCost, sellValue, structCost, targetTeamOf, enemyPathPts, genMap, layout };
+const SIM = { SPU, MON_CAP, SP_RACES, SP_RACE_NAMES, SP_RACE_DESC, SP_EL, SP_EL_NAMES, SP_STD, stdMon, spDef, summonSpecial, spHome, RULES, RULE_KEYS, RULE_NAMES, RULE_DESC, setRule, capTower, unitCost, BAL, BIG, capTowerCount, teamTowerCap, mineMax, ROLES, ROLE_NAMES, TEAM_CFG, COURIER, ROLE_POOL, ROLE_FIXED, ROLE_DEFAULT, roleDeckOK, roleDeck, roleP, teamIncome, giveGold, setTarget, sendCourier, structInfo, costFor, firstEnemyTeam, inSpurt, towerRange, aheadOf, TEAM_COLORS, TEAM_NAMES, ITEMS, cellOf, towerCount, ITEM, ITEMS, ITEM_ORDER, DECK_PRESETS, airOK, deckOK, MINE, mineCount, mineCost, TUNE, newGame, stepGame, runGame, buildStruct, upgradeStruct, sellStruct, sendUnit, buildReason, getG: () => G, TT, TRAPS, UT, TOWER_ORDER, TRAP_ORDER, UNIT_ORDER, MAPS, MAP_ORDER, MODES, CELL, STEP, PREP, TIME_LIMIT, CRY_HP, hpMult, income, TERR, SPOT_RULES, SPOT_RULE_NAMES, spotsOf, crystalSpots, blockCenter, claimReason, claimBlock, claimCost, blockCount, inCore, upgradeCost, sellValue, structCost, targetTeamOf, enemyPathPts, genMap, layout };
 
 root.TBSIM = SIM;
 if (typeof module !== 'undefined' && module.exports) module.exports = SIM;
