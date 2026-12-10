@@ -10,8 +10,16 @@ const MODES = {
   '1v1': { W: 1800, H: 1000, nTeams: 2, nPlayers: 2, label: '1対1' },
   '2v2': { W: 2320, H: 1240, nTeams: 2, nPlayers: 4, label: '2対2' },
   '4p':  { W: 2000, H: 1600, nTeams: 4, nPlayers: 4, label: '4人戦' },
-  team:  { W: 1920, H: 1440, nTeams: 4, nPlayers: 16, label: 'チーム戦' }
+  team:  { W: 1920, H: 1440, nTeams: 4, nPlayers: 16, label: 'チーム戦' },
+  // チーム戦の形式(横長のマップ)。G.mode は 'team' のまま、G.fmt で区別する
+  duel:  { W: 2400, H: 1120, nTeams: 2, nPlayers: 8, ppt: 4, label: '1対1' },
+  big:   { W: 2720, H: 1440, nTeams: 2, nPlayers: 16, ppt: 8, label: '2対2(8人チーム)' }
 };
+// 形式:four = 4チーム(四隅) / duel = 1対1(1グループ4人どうし) / big = 2対2(2グループで8人の1チーム。司令塔1人+7人が役割を自由に)
+const FMTS = ['four', 'duel', 'big'];
+const FMT_NAMES = { four: '4チーム', duel: '1対1', big: '2対2(8人チーム)' };
+const FMT_CFG = { four: { lk: 'team', ppt: 4, inc: 1 }, duel: { lk: 'duel', ppt: 4, inc: 1 }, big: { lk: 'big', ppt: 8, inc: 2 } };
+const LANE_NAMES = ['上ルート', '真ん中ルート', '下ルート'];
 const TEAM_COLORS = ['#ff4d88', '#3d8bff', '#3fc45f', '#ffb020'];
 const TEAM_NAMES = ['ピンク', 'ブルー', 'グリーン', 'オレンジ'];
 // ---- team mode: 4 roles per team. player slot = team * 4 + role index
@@ -93,6 +101,13 @@ function layout(mk) {
       teamOfPlayer: [0, 0, 1, 1], lanes: [H * 0.25, H * 0.75]
     };
   }
+  if (mk === 'duel' || mk === 'big') {   // 横長:左右のまん中にクリスタル、上・中・下の3ルート(まん中は2本の長い壁で分ける)
+    const BW = Math.round(W / TERR.B), BH = Math.round(H / TERR.B), my = (BH - 1) >> 1, ppt = M.ppt;
+    const core = [[1, my], [BW - 2, my]], crystals = core.map(([bx, by]) => blockCenter(bx, by));
+    const zw = 4 * TERR.B, zones = [], top = [];
+    for (let i = 0; i < M.nPlayers; i++) { const t = (i / ppt) | 0; zones.push(t ? { x0: W - zw, y0: 0, x1: W, y1: H } : { x0: 0, y0: 0, x1: zw, y1: H }); top.push(t); }
+    return { zones, crystals, teamOfPlayer: top, lanes: [H * 0.17, H / 2, H * 0.83], core, divide: [H / 3, H * 2 / 3], divX: 0.24, noCenter: true };
+  }
   const zw = Math.round(W * 0.30 / CELL) * CELL, zh = Math.round(H * 0.30 / CELL) * CELL;
   if (mk === 'team') {
     const z4 = [{ x0: 0, y0: 0, x1: zw, y1: zh }, { x0: W - zw, y0: 0, x1: W, y1: zh }, { x0: 0, y0: H - zh, x1: zw, y1: H }, { x0: W - zw, y0: H - zh, x1: W, y1: H }];
@@ -162,14 +177,15 @@ function genMap(mk, map, seed) {
   const keeps = [];
   if (L.spots) L.spots.forEach(sp => sp.forEach(([bx, by]) => { const c = blockCenter(bx, by); keeps.push({ x: c.x, y: c.y, r: 150 }); }));
   else L.crystals.forEach(c => keeps.push({ x: c.x, y: c.y, r: 190 }));
-  if (L.lanes) for (const y of L.lanes) if (y != null) for (const fx of [0.28, 0.5, 0.72]) keeps.push({ x: W * fx, y, r: fx === 0.5 ? 100 : 75 });
+  if (L.lanes) for (const y of L.lanes) if (y != null) for (const fx of L.divide ? [0.2, 0.28, 0.36, 0.44, 0.5, 0.56, 0.64, 0.72, 0.8] : [0.28, 0.5, 0.72]) keeps.push({ x: W * fx, y, r: L.divide ? 70 : fx === 0.5 ? 100 : 75 });
   const inZone = (x, y) => L.zones.some(z => x >= z.x0 && x <= z.x1 && y >= z.y0 && y <= z.y1);
   let last = null;
   for (let attempt = 0; attempt < 30; attempt++) {
     const R = mulberry32(seed * 7919 + attempt * 104729 + 17);
     const items = [];
     // center feature (pond / lake / boulder / oasis ...)
-    items.push({ t: 'obs', k: 'ct', x: W / 2, y: H / 2, r: mk === '1v1' ? 90 : mk === '2v2' ? 95 : mk === 'team' ? 120 : 110 });
+    if (!L.noCenter) items.push({ t: 'obs', k: 'ct', x: W / 2, y: H / 2, r: mk === '1v1' ? 90 : mk === '2v2' ? 95 : mk === 'team' ? 120 : 110 });
+    if (L.divide) for (const y of L.divide) { const x0 = W * L.divX, len = W * (1 - 2 * L.divX), n = Math.ceil(len / 190); for (let k = 0; k < n; k++) items.push({ t: 'cliff', k: 'hw', x: x0 + len * k / n, y: y - 22, w: len / n, h: 44 }); }   // ルートを分ける長い壁(絵のために短く分ける)
     const quadArea = (W / 2) * (H / 2);
     const nGroups = Math.round(quadArea / (72000 / D.dens));
     const nCliff = Math.max(1, Math.round(quadArea / 190000 * D.walls));
@@ -382,7 +398,7 @@ function roleDeck(role, cards) {
   const c = role === 'cmd' ? [] : roleDeckOK(role, cards) ? cards.slice() : ROLE_DEFAULT[role].slice();
   return role === 'front' ? { def: [], atk: c, cards: c } : { def: c.concat(ROLE_FIXED[role]), atk: [], cards: c };
 }
-const TUNE = { spurt: 120, spurtInc: 1, spurtCry: 1, spurtTow: 0.5, towerCap: { '1v1': 0, '2v2': 0, '4p': 0, team: 0 }, sendCap: 0, baseInc: 8, cryHp: 1800, hpGrow: 200, hpGrowTeam: 80, towerDmg: 0.8, unitDps: 1.3, uuDps: 1.0, maxTMul: 1, sendMul: 1, startGold: 250, cryMul: { '1v1': 1, '2v2': 0.55, '4p': 1.0, team: 1.6 } };
+const TUNE = { spurt: 120, spurtInc: 1, spurtCry: 1, spurtTow: 0.5, towerCap: { '1v1': 0, '2v2': 0, '4p': 0, team: 0 }, sendCap: 0, baseInc: 8, cryHp: 1800, hpGrow: 200, hpGrowTeam: 80, towerDmg: 0.8, unitDps: 1.3, uuDps: 1.0, maxTMul: 1, sendMul: 1, startGold: 250, cryMul: { '1v1': 1, '2v2': 0.55, '4p': 1.0, team: 1.6, duel: 1.6, big: 1.6 }, hpGrowFmt: { four: 80, duel: 80, big: 45 } };
 // ---- balance switches (team mode). the defaults keep the current rules; the simulation turns them on to compare
 // mineTerr: >0 = gold mines anywhere in your land, up to floor(blocks / mineTerr) of them (and mineMax at most)
 // towerPer: >0 = the back row may own floor(blocks / towerPer) attacking towers (walls / obstacles do not count)
@@ -444,11 +460,11 @@ for (let i = 0; i < SPU.max; i++) { UT['sp' + i] = Object.assign({}, SP_BASE); B
 // ---- rule sets the teacher picks in the lobby. 'new' = the combination chosen from the 2026-12-04 simulation, 'old' = the rules before it
 const RULES = {
   old: { mineTerr: 0, towerPer: 0, towerMin: 0, blockInc: 0, dragonCap: 0, bigBonus: 1, bigGrow: 1, lancePct: 0, lanceMul: 1, healFollow: false, healPct: 0, cleanse: false, huntHealer: false, boomGrow: false, lancer: false },
-  new: { mineTerr: 4, towerPer: 3, towerMin: 0, blockInc: 1, dragonCap: 1, bigBonus: 2, bigGrow: 1, lancePct: 0, lanceMul: 5, healFollow: true, healPct: 0.02, cleanse: true, huntHealer: false, boomGrow: true, lancer: true }
+  new: { mineTerr: 4, towerPer: 3, towerMin: 0, blockInc: 1, dragonCap: 5, bigBonus: 2, bigGrow: 1, lancePct: 0, lanceMul: 5, healFollow: true, healPct: 0.02, cleanse: true, huntHealer: false, boomGrow: true, lancer: true }
 };
 const RULE_KEYS = ['new', 'old'];
 const RULE_NAMES = { new: '新ルール', old: '今までのルール' };
-const RULE_DESC = { new: '陣地1マスごとに収入+1G/秒・金鉱は陣地のどこでも(4マスに1つ)・タワーは陣地3マスに1つまで・ドラゴンは同時に1体・ランサー追加・ヒーラーは味方についていく', old: '12月4日より前のルール' };
+const RULE_DESC = { new: '陣地1マスごとに収入+1G/秒・金鉱は陣地のどこでも(4マスに1つ)・タワーは陣地3マスに1つまで・ドラゴンは同時に5体・ランサー追加・ヒーラーは味方についていく', old: '12月4日より前のルール' };
 function setRule(k) {
   const key = RULES[k] ? k : 'old', r = RULES[key];
   for (const n in r) if (n !== 'lancer') BAL[n] = r[n];
@@ -459,7 +475,7 @@ function setRule(k) {
   return key;
 }
 // attackers sent later have more HP (team mode grows faster: four teams pile up more towers and traps)
-const hpMult = t => 1 + t / (G && G.mode === 'team' ? TUNE.hpGrowTeam : TUNE.hpGrow);
+const hpMult = t => 1 + t / (G && G.mode === 'team' ? (G.fmt && G.fmt !== 'four' ? TUNE.hpGrowFmt[G.fmt] : TUNE.hpGrowTeam) : TUNE.hpGrow);
 const CPU_CFG = [
   { interval: 2.2, sendP: 0.30, maxT: 8, grow: 55, upP: 0.05, mineP: 0.04 },
   { interval: 1.5, sendP: 0.50, maxT: 14, grow: 38, upP: 0.12, mineP: 0.06 },
@@ -482,12 +498,13 @@ function towerRange(s) { return TT[s.type].range * (1 + 0.08 * (s.lvl - 1)); }
 
 function newGame(opts) {
   opts = opts || {};
-  const mk = MODES[opts.mode] ? opts.mode : '1v1', map = MAPS[opts.map] ? opts.map : 'forest';
+  const mk = MODES[opts.mode] && opts.mode !== 'duel' && opts.mode !== 'big' ? opts.mode : '1v1', map = MAPS[opts.map] ? opts.map : 'forest';
+  const fmt = mk === 'team' && FMT_CFG[opts.fmt] ? opts.fmt : 'four', FC = FMT_CFG[fmt], lk = mk === 'team' ? FC.lk : mk;
   if (opts.rule) setRule(opts.rule);   // the simulation leaves it out and sets BAL itself
   const seed = opts.seed != null ? opts.seed : ((Math.random() * 1e9) | 0);
-  const mp = genMap(mk, map, seed), L = mp.L, M = MODES[mk];
+  const mp = genMap(lk, map, seed), L = mp.L, M = MODES[lk];
   G = {
-    mode: mk, map, seed, W: M.W, H: M.H, GW: mp.GW, GH: mp.GH, blocked: mp.blocked, items: mp.items, L,
+    mode: mk, fmt, ppt: FC.ppt, incMul: FC.inc, map, seed, W: M.W, H: M.H, GW: mp.GW, GH: mp.GH, blocked: mp.blocked, items: mp.items, L,
     rng: mulberry32(seed ^ 0x9e3779b9), t: 0, teams: [], players: [], structs: [], units: [], effects: [], msgs: [],
     occ: new Array(mp.GW * mp.GH).fill(null), bver: 1, fields: new Map(), costs: [null, null, null, null],
     nextId: 1, speed: 1, over: false, result: null, spectate: !!opts.spectate, attract: !!opts.attract,
@@ -499,7 +516,7 @@ function newGame(opts) {
     const rule = SPOT_RULES.indexOf(opts.spotRule) >= 0 ? opts.spotRule : TERR.rule, BW = Math.round(M.W / TERR.B), BH = Math.round(M.H / TERR.B);
     const T = G.terr = { rule, BW, BH, own: new Int8Array(BW * BH).fill(-1), core: [], ver: 1 };
     for (let i = 0; i < nT; i++) {
-      const ok = crystalSpots(mp, i, rule), want = opts.spots && opts.spots[i];
+      const ok = L.core ? [L.core[i]] : crystalSpots(mp, i, rule), want = opts.spots && opts.spots[i];
       let sp = want && ok.find(q => q[0] === want[0] && q[1] === want[1]);
       if (!sp) sp = rule === 'fixed' || !ok.length ? (ok[0] || spotsOf(i, 'fixed', M.W, M.H)[0]) : ok[(G.rng() * ok.length) | 0];
       T.core[i] = sp.slice();
@@ -508,27 +525,29 @@ function newGame(opts) {
   }
   for (let i = 0; i < nT; i++) {
     const c = G.terr ? blockCenter(G.terr.core[i][0], G.terr.core[i][1]) : L.crystals[i];
-    const cs = { id: G.nextId++, kind: 'crystal', type: 'crystal', team: i, owner: -1, x: c.x, y: c.y, r: CRY_R, hp: Math.round(TUNE.cryHp * TUNE.cryMul[mk]), max: Math.round(TUNE.cryHp * TUNE.cryMul[mk]), cx: cellOf(c.x - (c.x > M.W / 2 ? 1 : 0)), cy: cellOf(c.y - (c.y > M.H / 2 ? 1 : 0)), lvl: 1, spent: 0 };   // mirror-symmetric cell (a crystal on a block centre sits on a cell corner)
+    const cs = { id: G.nextId++, kind: 'crystal', type: 'crystal', team: i, owner: -1, x: c.x, y: c.y, r: CRY_R, hp: Math.round(TUNE.cryHp * (TUNE.cryMul[lk] || TUNE.cryMul[mk])), max: Math.round(TUNE.cryHp * (TUNE.cryMul[lk] || TUNE.cryMul[mk])), cx: cellOf(c.x - (c.x > M.W / 2 ? 1 : 0)), cy: cellOf(c.y - (c.y > M.H / 2 ? 1 : 0)), lvl: 1, spent: 0 };   // mirror-symmetric cell (a crystal on a block centre sits on a cell corner)
     G.teams.push({ id: i, color: TEAM_COLORS[mk === '4p' ? i : i], name: TEAM_NAMES[i], crystal: cs, alive: true, elimAt: -1, elimOrder: 0, players: [], bank: 0, target: -1, tgtNext: 0, cmd: -1 });
     G.structs.push(cs);
   }
   const levels = opts.levels || [];
   for (let i = 0; i < M.nPlayers; i++) {
     const team = L.teamOfPlayer[i];
-    const TM = mk === 'team', role = TM ? ROLES[i & 3] : null;
+    const TM = mk === 'team', role = TM ? (fmt === 'big' ? bigRole(opts.roles, i) : ROLES[i % 4]) : null;
     const human = TM ? !!(opts.humans && opts.humans[i]) : !G.spectate && i === 0;
     const p = {
-      id: i, team, human, name: human ? 'あなた' : 'CPU' + i, zone: L.zones[i], gold: TUNE.startGold, bonus: 0, lane: (L.lanes && L.lanes.length === 3) ? 1 : i % 2,
+      id: i, team, human, name: human ? 'あなた' : 'CPU' + i, zone: L.zones[i], gold: TUNE.startGold, bonus: 0, lane: TM && L.lanes ? -1 : (L.lanes && L.lanes.length === 3) ? 1 : i % 2,
       target: -1, level: levels[i] != null ? levels[i] : (opts.cpuLevel != null ? opts.cpuLevel : 1),
       st: { sent: 0, built: 0, dmg: 0, structDmg: 0, kills: 0, lost: 0 }, cpu: { timer: 1 + G.rng() * 2 }
     };
     if (TM) {
       p.role = role; p.name = TEAM_NAMES[team] + 'の' + ROLE_NAMES[role]; p.gold = TEAM_CFG.start[role] || 0;
+      if (fmt === 'big' && role !== 'cmd') p.name += (G.teams[team].players.filter(j => G.players[j].role === role).length + 1);
       if (role === 'cmd') {   // the commander spends straight out of the team safe
         G.teams[team].cmd = i; G.teams[team].bank = TEAM_CFG.start.bank;
         Object.defineProperty(p, 'gold', { get() { return G.teams[team].bank; }, set(v) { G.teams[team].bank = v; }, enumerable: true });
       }
     }
+    if (opts.off && opts.off[i] && !human) p.off = true;   // 2対2:使わないスロット(人数が8人に満たないとき)
     if (human && G.human < 0) G.human = i;
     G.players.push(p); G.teams[team].players.push(i);
   }
@@ -555,8 +574,17 @@ function firstEnemyTeam(team, fx, fy) {
 }
 function towMul() { return inSpurt() ? TUNE.spurtTow : 1; }
 function inSpurt() { return TUNE.spurt > 0 && G.t >= G.timeLimit - TUNE.spurt; }
-function roleP(team, role) { return G.players[team * 4 + ROLES.indexOf(role)]; }
-function teamIncome(t) { const tm = G.teams[t], f = roleP(t, 'front'), c = roleP(t, 'cmd'); return (TEAM_CFG.inc + Math.min(TUNE.sendCap, f.bonus) + mineCount(c) * MINE.inc + (BAL.blockInc && G.terr ? BAL.blockInc * Math.max(0, blockCount(t) - 9) : 0)) * (inSpurt() ? TUNE.spurtInc : 1); }
+function roleP(team, role) { if (!G.ppt || G.ppt === 4) return G.players[team * 4 + ROLES.indexOf(role)]; for (const j of G.teams[team].players) if (G.players[j].role === role && !G.players[j].off) return G.players[j]; return null; }
+function roleAll(team, role) { return G.teams[team].players.map(j => G.players[j]).filter(q => q.role === role && !q.off); }
+// 2対2(8人チーム)の役割:opts.roles[スロット]。司令塔はチームに1人(なければ最後のスロット)
+function bigRole(roles, i) {
+  const t = (i / 8) | 0, mine = [0, 1, 2, 3, 4, 5, 6, 7].map(k => roles && ROLES.indexOf(roles[t * 8 + k]) >= 0 ? roles[t * 8 + k] : null);
+  const def = ['front', 'front', 'back', 'eng', 'front', 'back', 'eng', 'cmd'];
+  let cmdAt = mine.indexOf('cmd'); if (cmdAt < 0) cmdAt = 7;
+  const k = i - t * 8; if (k === cmdAt) return 'cmd';
+  const r = mine[k] && mine[k] !== 'cmd' ? mine[k] : def[k] === 'cmd' ? 'front' : def[k]; return r;
+}
+function teamIncome(t) { const tm = G.teams[t], f = roleP(t, 'front'), c = roleP(t, 'cmd'); return (TEAM_CFG.inc * (G.incMul || 1) + Math.min(TUNE.sendCap, f ? f.bonus : 0) + mineCount(c) * MINE.inc + (BAL.blockInc && G.terr ? BAL.blockInc * Math.max(0, blockCount(t) - 9) : 0)) * (inSpurt() ? TUNE.spurtInc : 1); }
 function income(p) { return (TUNE.baseInc + Math.min(TUNE.sendCap, p.bonus) + mineCount(p) * MINE.inc) * (inSpurt() ? TUNE.spurtInc : 1); }
 function towerCount(p) { let n = 0; for (const s of G.structs) if (s.kind === 'tower' && !s.dead && s.owner === p.id) n++; return n; }
 function towerCap() { return TUNE.towerCap[G.mode] || 0; }
@@ -741,6 +769,16 @@ function targetTeamOf(p) {
   if (p.target >= 0 && p.target !== p.team && G.teams[p.target].alive) return p.target;
   return firstEnemyTeam(p.team);
 }
+// チーム戦の横長マップ:司令塔が前線の人ごとに決めたルート(-1 = おまかせ:1体ずつランダム)
+function unitLane(p) { const l = p.lane; return l >= 0 && l <= 2 ? l : (G.rng() * 3) | 0; }
+function setLane(cp, pid, lane) {
+  if (G.mode !== 'team' || !cp || cp.role !== 'cmd' || !G.L.lanes) return 'x';
+  lane = Math.floor(+lane); if (!(lane >= -1 && lane <= 2)) return 'x';
+  const qs = pid === 'all' ? G.teams[cp.team].players.map(j => G.players[j]).filter(q => q.role === 'front') : [G.players[+pid]].filter(q => q && q.team === cp.team && q.role !== 'cmd');
+  if (!qs.length) return 'x';
+  for (const q of qs) q.lane = lane;
+  return null;
+}
 function laneWps(team, lane) {
   const left = G.teams[team].crystal.x < G.W / 2, fr = left ? [0.28, 0.5, 0.72] : [0.72, 0.5, 0.28], out = [];
   for (const f of fr) { const [wx, wy] = nearestFree(G.W * f, G.L.lanes[lane]); out.push({ x: wx, y: wy, cx: cellOf(wx), cy: cellOf(wy) }); }
@@ -811,7 +849,7 @@ function applyItem(p, type, it) {
   else if (t === 'bolt') { for (const u of G.units) if (!u.dead && hostileTeam(p.team, u.team)) { fx({ k: 'bolt', x: u.x + 30, y: u.y - 320, x2: u.x, y2: u.y - 10, dur: 0.35 }); dmgUnit(u, u.max * ITEM.bolt, p); } }
   else if (t === 'sand') { for (const u of G.units) if (!u.dead && hostileTeam(p.team, u.team)) { u.stun = Math.max(u.stun, ITEM.sand); u.stunK = 'sand'; } }
   else if (t === 'horn') {
-    const hp = TM ? roleP(p.team, 'front') : p, ks = hp.deck && hp.deck.atk.length ? hp.deck.atk : UNIT_ORDER;
+    const hp = TM ? roleP(p.team, 'front') : p, ks = hp && hp.deck && hp.deck.atk.length ? hp.deck.atk : UNIT_ORDER;
     for (let i = 0; i < ITEM.horn; i++) { const k = ks[(G.rng() * ks.length) | 0], uc = unitCost(k); hp.gold += uc; if (sendUnit(hp, k)) hp.gold -= uc; }
   }
   else if (t === 'thief') {
@@ -843,8 +881,9 @@ function sendUnit(p, type) {
     dest, tgt: null, utgt: null, chase: false, rt: G.rng() * 0.3, stun: 0, stunK: null, slowT: 0, slowF: 1, weakT: 0, poT: 0, poDps: 0, poOwner: p.id,
     phase: !!T.phase, face: G.teams[p.team].crystal.x > G.W / 2 ? -1 : 1, atk: 0, dead: false, wp: null, born: G.t
   };
-  if (G.L.lanes && !T.fly && !T.phase && G.L.lanes[p.lane] != null) {
-    const q = laneWps(p.team, p.lane); u.wp = q.shift(); u.wq = q;
+  if (G.L.lanes && !T.fly && !T.phase) {
+    const ln = G.mode === 'team' ? unitLane(p) : p.lane;
+    if (G.L.lanes[ln] != null) { const q = laneWps(p.team, ln); u.wp = q.shift(); u.wq = q; u.lane = ln; }
   }
   G.units.push(u);
   return null;
@@ -869,6 +908,7 @@ function summonSpecial(p, id, race) {
     dest, tgt: null, utgt: null, chase: false, rt: 0, stun: 0, stunK: null, slowT: 0, slowF: 1, weakT: 0, poT: 0, poDps: 0, poOwner: p.id,
     phase: !!T.phase, face: G.teams[p.team].crystal.x > G.W / 2 ? -1 : 1, atk: 0, dead: false, wp: null, born: G.t, sp: d.sp
   };
+  if (G.L.lanes && !T.fly && !T.phase) { const ln = unitLane(p); if (G.L.lanes[ln] != null) { const q = laneWps(p.team, ln); u.wp = q.shift(); u.wq = q; u.lane = ln; } }
   G.units.push(u);
   S.used = true; S.mon = mon; S.uid = u.id;
   msg('★' + TEAM_NAMES[p.team] + 'チームの ' + (mon.name || T.name) + ' がしょうかんされた！', '#ffd23f');
@@ -1337,14 +1377,21 @@ function cpuThink(p, dt) {
 }
 
 // ---------- team mode: commander actions ----------
-function giveGold(cp, role, amt) {
+// role = 'front'/'back'/'eng'(その役割の全員に amt ずつ) / 'all'(司令塔以外の全員に amt ずつ)。pid を渡すとその人だけ
+function giveGold(cp, role, amt, pid) {
   if (G.mode !== 'team' || !cp || cp.role !== 'cmd') return 'x';
   if (G.over) return 'over';
   if (!G.teams[cp.team].alive) return 'dead';
-  if (['front', 'back', 'eng'].indexOf(role) < 0) return 'x';
   amt = Math.floor(+amt || 0); if (amt <= 0) return 'x';
-  const tm = G.teams[cp.team]; if (tm.bank < amt) return 'gold';
-  tm.bank -= amt; roleP(cp.team, role).gold += amt; cp.st.given = (cp.st.given || 0) + amt;
+  let qs;
+  if (pid != null && pid !== '') { const q = G.players[+pid]; if (!q || q.team !== cp.team || q.role === 'cmd' || q.off) return 'x'; qs = [q]; }
+  else if (role === 'all') qs = G.teams[cp.team].players.map(j => G.players[j]).filter(q => q.role !== 'cmd' && !q.off);
+  else if (['front', 'back', 'eng'].indexOf(role) >= 0) qs = roleAll(cp.team, role);
+  else return 'x';
+  if (!qs.length) return 'x';
+  const tm = G.teams[cp.team]; if (tm.bank < amt * qs.length) return 'gold';
+  for (const q of qs) { tm.bank -= amt; q.gold += amt; }
+  cp.st.given = (cp.st.given || 0) + amt * qs.length;
   return null;
 }
 function setTarget(cp, team) {
@@ -1390,7 +1437,7 @@ function cpuClaim(p, cfg) {
 }
 // ---------- team mode: CPU for a role nobody plays (or whose iPad dropped out) ----------
 function cpuTeam(p, dt) {
-  const tm = G.teams[p.team]; if (!tm.alive) return;
+  const tm = G.teams[p.team]; if (!tm.alive || p.off) return;
   const cfg = CPU_CFG[p.level], c = p.cpu;
   c.timer -= dt; if (c.timer > 0) return;
   c.timer = cfg.interval * (0.8 + G.rng() * 0.4);
@@ -1452,7 +1499,11 @@ function cpuTeam(p, dt) {
     if (itm && c.itemSeen !== itm.id) { c.itemSeen = itm.id; if (G.rng() < [0.3, 0.5, 0.75][p.level]) c.goItem = itm.id; }
     if (itm && c.goItem === itm.id && !sendCourier(p)) c.goItem = null;
     // gold mine
-    const backTw = mineOf(roleP(p.team, 'back'), 'tower').length;
+    if (G.L.lanes && G.t >= (c.laneNext || 0)) {   // ルートの指示:たまに前線の人のルートを変える
+      c.laneNext = G.t + 25 + G.rng() * 30;
+      for (const q of roleAll(p.team, 'front')) if (!q.human || !G.players.some(h => h.human && h.team === p.team && h.role === 'cmd')) q.lane = G.rng() < 0.4 ? -1 : (G.rng() * 3) | 0;
+    }
+    const backTw = roleAll(p.team, 'back').reduce((a, q) => a + mineOf(q, 'tower').length, 0);
     if (!c.saveMine && mineCount(p) < mineMax(p.team) && backTw >= 3 && G.t >= G.prep && G.rng() < (S.mineP != null ? S.mineP : cfg.mineP * 2)) c.saveMine = G.t;
     if (c.saveMine) {
       if (mineCount(p) >= mineMax(p.team) || G.t - c.saveMine > 25) c.saveMine = false;
@@ -1465,9 +1516,9 @@ function cpuTeam(p, dt) {
     if (S.want) want = Object.assign({}, want, S.hold && G.t < S.hold ? S.want : (S.wantAfter || S.want));
     for (let k = 0; k < 3 && tm.bank >= 10; k++) {
       let best = null, bs = -1e9;
-      for (const r of ['front', 'back', 'eng']) { const q = roleP(p.team, r), sc = want[r] > 0 ? (want[r] - q.gold) / want[r] + G.rng() * 0.2 : -9; if (sc > bs) { bs = sc; best = r; } }
-      if (bs < 0) break;
-      giveGold(p, best, tm.bank >= 100 ? 50 : 10);
+      for (const j of tm.players) { const q = G.players[j], r = q.role; if (r === 'cmd' || q.off) continue; const sc = want[r] > 0 ? (want[r] - q.gold) / want[r] + G.rng() * 0.2 : -9; if (sc > bs) { bs = sc; best = q; } }
+      if (bs < 0 || !best) break;
+      giveGold(p, best.role, tm.bank >= 100 ? 50 : 10, best.id);
     }
   }
 }
@@ -1500,7 +1551,7 @@ function stepGame(dt) {
     for (const t of G.teams) if (t.alive) {
       t.bank += teamIncome(t.id) * dt;
       if (BAL.bankCap > 0 && t.bank > BAL.bankCap) { t.lost = (t.lost || 0) + t.bank - BAL.bankCap; t.bank = BAL.bankCap; }
-      if (BAL.walletCap > 0) for (const r of ['front', 'back', 'eng']) { const q = roleP(t.id, r); if (q.gold > BAL.walletCap) { t.lost = (t.lost || 0) + q.gold - BAL.walletCap; q.gold = BAL.walletCap; } }
+      if (BAL.walletCap > 0) for (const q of t.players.map(j => G.players[j]).filter(q => q.role !== 'cmd')) { const r = q.role; if (q.gold > BAL.walletCap) { t.lost = (t.lost || 0) + q.gold - BAL.walletCap; q.gold = BAL.walletCap; } }
     }
     for (const p of G.players) if (!p.human) cpuTeam(p, dt);
   } else for (const p of G.players) {
@@ -1527,7 +1578,7 @@ function runGame(opts, maxSec) {
   return G;
 }
 
-const SIM = { SPU, MON_CAP, SP_RACES, SP_RACE_NAMES, SP_RACE_DESC, SP_EL, SP_EL_NAMES, SP_STD, stdMon, spDef, summonSpecial, spHome, RULES, RULE_KEYS, RULE_NAMES, RULE_DESC, setRule, capTower, unitCost, BAL, BIG, capTowerCount, teamTowerCap, mineMax, ROLES, ROLE_NAMES, TEAM_CFG, COURIER, ROLE_POOL, ROLE_FIXED, ROLE_DEFAULT, roleDeckOK, roleDeck, roleP, teamIncome, giveGold, setTarget, sendCourier, structInfo, costFor, firstEnemyTeam, inSpurt, towerRange, aheadOf, TEAM_COLORS, TEAM_NAMES, ITEMS, cellOf, towerCount, ITEM, ITEMS, ITEM_ORDER, DECK_PRESETS, airOK, deckOK, MINE, mineCount, mineCost, TUNE, newGame, stepGame, runGame, buildStruct, upgradeStruct, sellStruct, sendUnit, buildReason, getG: () => G, TT, TRAPS, UT, TOWER_ORDER, TRAP_ORDER, UNIT_ORDER, MAPS, MAP_ORDER, MODES, CELL, STEP, PREP, TIME_LIMIT, CRY_HP, hpMult, income, TERR, SPOT_RULES, SPOT_RULE_NAMES, spotsOf, crystalSpots, blockCenter, claimReason, claimBlock, claimCost, blockCount, inCore, upgradeCost, sellValue, structCost, targetTeamOf, enemyPathPts, genMap, layout };
+const SIM = { FMTS, FMT_NAMES, FMT_CFG, LANE_NAMES, setLane, roleAll, bigRole, SPU, MON_CAP, SP_RACES, SP_RACE_NAMES, SP_RACE_DESC, SP_EL, SP_EL_NAMES, SP_STD, stdMon, spDef, summonSpecial, spHome, RULES, RULE_KEYS, RULE_NAMES, RULE_DESC, setRule, capTower, unitCost, BAL, BIG, capTowerCount, teamTowerCap, mineMax, ROLES, ROLE_NAMES, TEAM_CFG, COURIER, ROLE_POOL, ROLE_FIXED, ROLE_DEFAULT, roleDeckOK, roleDeck, roleP, teamIncome, giveGold, setTarget, sendCourier, structInfo, costFor, firstEnemyTeam, inSpurt, towerRange, aheadOf, TEAM_COLORS, TEAM_NAMES, ITEMS, cellOf, towerCount, ITEM, ITEMS, ITEM_ORDER, DECK_PRESETS, airOK, deckOK, MINE, mineCount, mineCost, TUNE, newGame, stepGame, runGame, buildStruct, upgradeStruct, sellStruct, sendUnit, buildReason, getG: () => G, TT, TRAPS, UT, TOWER_ORDER, TRAP_ORDER, UNIT_ORDER, MAPS, MAP_ORDER, MODES, CELL, STEP, PREP, TIME_LIMIT, CRY_HP, hpMult, income, TERR, SPOT_RULES, SPOT_RULE_NAMES, spotsOf, crystalSpots, blockCenter, claimReason, claimBlock, claimCost, blockCount, inCore, upgradeCost, sellValue, structCost, targetTeamOf, enemyPathPts, genMap, layout };
 
 root.TBSIM = SIM;
 if (typeof module !== 'undefined' && module.exports) module.exports = SIM;
