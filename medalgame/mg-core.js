@@ -428,10 +428,70 @@ async function cleanFinish(H,c,m){
   return cl;
 }
 
+// ---- 特別版:グループの勝敗で掃除を決める(12-11) ----
+// c.gr=1 のとき。c.cg=掃除するグループの数。グループはモンスターバトルのグループ(mg/s_/mb/<学籍番号> の grp、0〜3=A〜D)。
+// 結果は clean/<id>/gres/<k>={g:'towerbattle'|'monbattle',k:'形式',r:[グループA〜Dの順位],t}。1位4点・2位3点・3位2点・4位1点を全部たす。
+// 同点はモンスターバトルの点が多いほうが上、それでも同じならくじ。エキシビションの試合は書きこまない。
+const GRP_NAMES=['A','B','C','D'];
+async function cleanGroups(H,c){
+  const ids=Object.keys((c&&c.m)||{}).sort((a,b)=>a.localeCompare(b,'ja',{numeric:true}));
+  const store=(await H.be.get(H.S+'/mb').catch(()=>null))||{}, out={};
+  ids.forEach((s,i)=>{ let g=null; try{ const r=store[s]&&store[s].j?JSON.parse(store[s].j):null; if(r&&r.grp!=null) g=Math.floor(+r.grp); }catch(e){}
+    out[s]=g!=null&&g>=0&&g<4?g:i%4; });
+  return out;
+}
+async function cleanAddResult(H,cid,rec){
+  const r=[0,1,2,3].map(g=>{ const v=Math.floor(+(rec.r&&rec.r[g])); return v>=1&&v<=4?v:null; });
+  const k=String(rec.id||rid(10)).replace(/[.#$\[\]\/]/g,'_');
+  await H.be.set(H.S+'/clean/'+cid+'/gres/'+k,{g:rec.g,k:String(rec.k||'').slice(0,40),r,t:now()});
+  return k;
+}
+function grpTally(c){
+  const pts=[0,1,2,3].map(()=>({tb:0,mb:0,tot:0})), gres=(c&&c.gres)||{};
+  const list=Object.keys(gres).map(k=>Object.assign({key:k},gres[k])).filter(x=>x&&Array.isArray(x.r)).sort((a,b)=>(a.t||0)-(b.t||0));
+  list.forEach(x=>x.r.forEach((rk,g)=>{ if(rk==null||!pts[g]) return; const p=Math.max(0,5-rk); pts[g][x.g==='monbattle'?'mb':'tb']+=p; pts[g].tot+=p; }));
+  return {pts,list};
+}
+async function cleanFinishGrp(H,c,m){
+  const cc=(H.clean.all()||{})[c.id]||c, gm=await cleanGroups(H,cc), {pts}=grpTally(cc), ids=Object.keys(m);
+  const present=[0,1,2,3].filter(g=>ids.some(s=>gm[s]===g));
+  const n=Math.max(1,Math.min(Math.max(1,present.length-1),Math.floor(+cc.cg||1)));
+  const ord=present.map(g=>[g,pts[g].tot,pts[g].mb,Math.random()]).sort((a,b)=>a[1]-b[1]||a[2]-b[2]||a[3]-b[3]).map(x=>x[0]);
+  const lg=ord.slice(0,n), cl=ids.filter(s=>lg.includes(gm[s]));
+  await H.clean.update(c.id,{m0:cc.m0||cc.m});
+  await H.clean.setResult(c.id,{f:m,cl,gr:{lg,ord,pts,gm}});
+  return {cl,lg,ord,pts,gm,list:grpTally(cc).list};
+}
+// グループの点数の表(ゲームの画面と管理画面で使う)。res.gr={lg,ord,pts}、list=結果の一覧
+function grpTableHtml(gr,list){
+  const pts=gr.pts||[], lg=gr.lg||[], ord=(gr.ord||[0,1,2,3]).slice().reverse();
+  const GN={towerbattle:'タワーバトル',monbattle:'モンスターバトル'};
+  return `<table style="border-collapse:collapse;font-size:17px;margin:8px 0"><tr style="background:#eef2f8;color:#1d3557"><th style="padding:6px 12px">グループ</th><th style="padding:6px 12px">タワーバトル</th><th style="padding:6px 12px">モンスターバトル</th><th style="padding:6px 12px">合計</th><th></th></tr>
+    ${ord.map(g=>{ const p=pts[g]||{tb:0,mb:0,tot:0}, c=lg.includes(g); return `<tr style="${c?'color:#c8102e;font-weight:800':''}"><td style="padding:5px 12px">グループ${GRP_NAMES[g]}</td><td style="padding:5px 12px;text-align:right">${p.tb}点</td><td style="padding:5px 12px;text-align:right">${p.mb}点</td><td style="padding:5px 12px;text-align:right;font-weight:800">${p.tot}点</td><td style="padding:5px 12px">${c?'掃除':''}</td></tr>`; }).join('')}</table>
+    ${list&&list.length?`<details><summary style="cursor:pointer">数えた試合(${list.length}回)</summary><ol style="font-size:14px;line-height:1.8;margin:4px 0">${list.map(x=>`<li>${esc(GN[x.g]||x.g)} ${esc(x.k||'')}:${x.r.map((rk,g)=>rk?`${GRP_NAMES[g]} ${rk}位`:'').filter(Boolean).join('・')}</li>`).join('')}</ol></details>`:'<p style="font-size:14px">数えた試合はありません(全グループ0点。くじで決めました)</p>'}
+    <p style="font-size:13px;color:#667">1位4点・2位3点・3位2点・4位1点。同点はモンスターバトルの点が多いほうが上、それでも同じならくじ。エキシビションは数えていません。</p>`;
+}
+function cleanGrpResultHtml(acc,m,R,gname,cg){
+  const nm=s=>esc(acc[s]?acc[s].n:s);
+  return `<div class="wrap"><div class="box"><h2>掃除決めの結果(グループの勝敗・${esc(gname)})</h2>
+    <div style="font-size:24px;font-weight:800;margin:12px 0">今日の掃除:${R.lg.map(g=>`<span style="color:#c8102e;margin-right:16px">グループ${GRP_NAMES[g]}</span>`).join('')}</div>
+    <div style="font-size:18px;margin-bottom:8px">${R.cl.map(nm).join('・')||'(出席している人がいません)'}</div>
+    ${grpTableHtml(R,R.list)}
+    <p class="note">欠席した人(掃除決めに入っていない人)は外しています。残ったメダルは、管理画面の「掃除決め」→「結果と貯金」から、全員の貯金に入れてください。このタブは閉じてかまいません。</p>
+    <p><a class="btn pri" href="${esc(indexUrl())}" target="_blank" rel="noopener">管理画面を開く</a></p></div></div>`;
+}
+
 // 掃除決めの途中/最後のゲームの「〇〇へ進む」「結果を出す」ボタンの共通処理。m:いまのメダル。やめたら null
 // opt.extra:確認に足す文、opt.before():保存の直前に呼ぶ(ゲームを止める)。返り値の html をゲームの画面に出す
 async function cleanGo(H,c,gid,m,opt){
   opt=opt||{}; const ci=cleanInfo(c,gid), ids=Object.keys(m), acc=H.acc();
+  if(ci.last&&c.gr){
+    const {pts}=grpTally((H.clean.all()||{})[c.id]||c), cg=Math.max(1,Math.floor(+c.cg||1));
+    if(!confirm(`結果を出しますか?\nタワーバトルとモンスターバトルの点数の合計が少ない ${cg}グループ が掃除になります(同点はモンスターバトルの点で決め、それでも同じならくじ)。\nいまの点数:${[0,1,2,3].map(g=>GRP_NAMES[g]+' '+pts[g].tot+'点').join('・')}${opt.extra||''}\n${ci.cur}にはもどれません。`)) return null;
+    if(opt.before) opt.before();
+    const R=await cleanFinishGrp(H,c,m);
+    return {last:true,cl:R.cl,html:cleanGrpResultHtml(acc,m,R,ci.cur,cg)};
+  }
   if(ci.last){
     const n=Math.max(1,Math.min(ids.length-1,c.clean||1));
     if(!confirm(`結果を出しますか?\n${ids.length}人 のいまのメダルで、少ない ${n}人 が掃除当番になります(同じ枚数はくじ)。${opt.extra||''}\n${ci.cur}にはもどれません。`)) return null;
@@ -482,5 +542,6 @@ function cleanResultHtml(acc,m,cl,gname){
 }
 
 window.MG={VER,get LOCAL(){return LOCAL},setLocal(v){ if(!!v!==LOCAL){ LOCAL=!!v; bePromise=null; } },connect,cleanList,keys,startHost,startPad,startViewer,normSid,yen,esc,rid,indexUrl,qs,
-  CLEAN_GAMES,cleanSeq,cleanStage,cleanUrl,cleanLabel,cleanInfo,cleanNext,cleanFinish,cleanGo,cleanResultHtml,cleanGifts,giftDelta,giftPending,giftLabel};
+  CLEAN_GAMES,cleanSeq,cleanStage,cleanUrl,cleanLabel,cleanInfo,cleanNext,cleanFinish,cleanGo,cleanResultHtml,cleanGifts,giftDelta,giftPending,giftLabel,
+  GRP_NAMES,cleanGroups,cleanAddResult,grpTally,cleanFinishGrp,grpTableHtml};
 })();
