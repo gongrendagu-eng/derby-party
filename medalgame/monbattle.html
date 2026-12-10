@@ -127,6 +127,23 @@ table.t td,table.t th{border:1px solid #333;padding:6px;text-align:center}
 /* 進化の演出（生徒のiPad） */
 [data-pm]{touch-action:manipulation;-webkit-user-select:none;user-select:none}
 #mdetail{position:fixed;inset:0;z-index:9000;background:rgba(0,0,0,.78);display:flex;align-items:flex-start;justify-content:center;overflow-y:auto;padding:16px}
+#zukan{position:fixed;inset:0;z-index:8900;background:rgba(0,0,0,.8);display:flex;align-items:flex-start;justify-content:center;overflow-y:auto;padding:16px}
+#zukan .box{width:min(960px,100%);background:#0b0b1e;border:3px solid #fff;border-radius:10px;box-shadow:0 0 0 3px #000;padding:14px 16px}
+.zkbar{height:12px;background:#2a2a4d;border-radius:6px;overflow:hidden;display:flex;margin:6px 0 10px}.zkbar i{display:block;height:100%}
+.zknews{border:2px solid #ffe066;background:#2a2414;border-radius:8px;padding:6px 10px;font-size:14px;line-height:1.7;margin-bottom:10px}
+.zknew{font-size:11px;color:#111;background:#ffe066;border-radius:4px;padding:1px 6px}
+.zktabs{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:6px}.zktabs button{white-space:nowrap;display:flex;justify-content:space-between;align-items:center;gap:6px;min-height:44px;font-size:15px;padding:6px 10px}
+.zkgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(128px,1fr));gap:8px}
+.zkcard{position:relative;display:flex;flex-direction:column;align-items:center;gap:3px;padding:8px 6px 10px;background:#15153a;border:2px solid #3a3a6e;border-radius:8px}
+.zkcard img{width:88px;height:78px;object-fit:contain}
+.zkno{align-self:flex-start;font-size:12px;color:#a9a9cc}
+.zkstar{position:absolute;top:6px;right:6px;font-size:11px;color:#111;background:#ffe066;border-radius:4px;padding:1px 6px}
+.zkbox{padding:10px 12px;margin-top:10px}.zkh{font-size:15px;color:#ffe066;margin-bottom:6px}
+.zkform{position:relative;display:flex;flex-direction:column;align-items:center;gap:2px;width:132px;padding:6px 4px;border:2px solid #3a3a6e;border-radius:8px;background:#15153a}.zkform.on{border-color:#ffe066}
+.zkform img{width:100px;height:88px;object-fit:contain}
+.zkrow{display:flex;justify-content:space-between;gap:10px;font-size:14px;padding:3px 0;border-bottom:1px dashed #ffffff22}.zkrow>span:first-child{color:#bbb;flex-shrink:0}
+.zkok,.zkng,.zkmid{display:inline-block;font-size:13px;border-radius:6px;padding:2px 8px;margin:2px 6px 2px 0}.zkok{background:#1f4a2e;color:#9cf0b4}.zkng{background:#4a1f28;color:#ffb0b8}.zkmid{background:#4a3a1f;color:#ffe066}
+.zkrace{color:#111;border-radius:8px;padding:6px 14px}
 #mdetail .box{width:min(720px,100%);background:#0b0b16;border:3px solid #fff;border-radius:10px;box-shadow:0 0 0 3px #000;padding:14px}
 #evofx{position:fixed;inset:0;z-index:9999;background:radial-gradient(circle at 50% 45%,#2a1d4a 0%,#05030c 70%);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;overflow:hidden;animation:evoIn .4s ease-out}
 #evofx .stage{position:relative;width:min(70vw,360px);height:min(70vw,360px)}
@@ -859,12 +876,99 @@ function blankState(){
   for(let i=0;i<16;i++) students.push({id:'s'+String(i+1).padStart(2,'0'),name:'生徒'+String(i+1).padStart(2,'0'),grp:Math.floor(i/4),medal:0,acts:0,mons:[],human:false,absent:false,wasAbsent:false,log:[]});
   return {phase:'setup',cfg:{format:'league',mode:'cmd',judge:0,fee:10,betMax:50,medal:250,inputSec:15,speed:'normal'},students,grpPick:false,matches:[],mi:-1,cur:null,stand:[0,1,2,3].map(()=>({w:0,l:0,hp:0}))};
 }
-function save(){ try{ localStorage.setItem(LS,JSON.stringify({students:S.students.map(s=>({id:s.id,mons:s.mons,wasAbsent:s.wasAbsent,grp:s.grp})),cfg:S.cfg})); }catch(e){} }
+function save(){ zkScan(); try{ localStorage.setItem(LS,JSON.stringify({students:S.students.map(s=>({id:s.id,mons:s.mons,wasAbsent:s.wasAbsent,grp:s.grp})),cfg:S.cfg,zk:S.zk})); }catch(e){} }
 function load(){
   S=blankState();
-  try{ const d=JSON.parse(localStorage.getItem(LS)||'null'); if(d){ for(const s of d.students){ const t=S.students.find(x=>x.id===s.id); if(t){t.mons=s.mons||[];t.wasAbsent=!!s.wasAbsent;if(s.grp!=null)t.grp=s.grp;} } Object.assign(S.cfg,d.cfg||{}); } }catch(e){}
+  try{ const d=JSON.parse(localStorage.getItem(LS)||'null'); if(d){ for(const s of d.students){ const t=S.students.find(x=>x.id===s.id); if(t){t.mons=s.mons||[];t.wasAbsent=!!s.wasAbsent;if(s.grp!=null)t.grp=s.grp;} } Object.assign(S.cfg,d.cfg||{}); if(d.zk) S.zk=d.zk; } }catch(e){}
+  zkInit();
 }
 const stu=id=>S.students.find(s=>s.id===id);
+// ===== 図鑑（12-10）：クラスで1つの図鑑。だれかが育てたら登録（はじめての人の名前が残る）。冒険で出会ったら「見た」 =====
+// 姿ごとに1つの番号（進化前・進化後・もう1つの最終の姿も、それぞれ別の No.）
+// S.zk={own:{'種類_姿':{w:名前,d:時刻,how}}, seen:{'種類_姿':1}, cnt2:{'種類_姿':育てた数}, news:[{k,w,d,how}], nid:モンスターの通し番号}
+// 図鑑を入れた日に今いるモンスターは、まとめて登録（はじめての人の名前はなし）
+const zkKey=(sp,st)=>sp+'_'+(st|0);
+const ZK_RACES=['slime','dragon','beast','bird','bug','plant','water','matter','demon'];
+function zkForms(sp){ return NAMES[sp][3]?[0,1,2,3]:[0,1,2]; }
+const ZK_LIST=[], ZK_NO={};   // 図鑑の並び：種族 → 種類（タマゴから出る種類、配合限定の順）→ 姿
+for(const r of ZK_RACES) for(const sp of RACE_LIST[r].slice().sort((a,b)=>(isLimited(a)-isLimited(b))||(a-b))) for(const st of zkForms(sp)){ const k=zkKey(sp,st); ZK_LIST.push({k,sp,st,r,no:ZK_LIST.length+1}); ZK_NO[k]=ZK_LIST.length; }
+function zkInit(){ if(S.zk&&S.zk.cnt2) return; const old=S.zk; S.zk={own:old?old.own:{},seen:old?old.seen:{},cnt2:{},news:old?old.news:[],nid:1}; for(const s of S.students) for(const m of s.mons){ delete m.zid; delete m.zs; } zkScan(!old); }
+function zkScan(bulk){
+  const Z=S&&S.zk; if(!Z||!Z.cnt2) return;
+  for(const s of S.students){
+    for(const m of s.mons){
+      const k=zkKey(m.sp,m.st), now=Date.now();
+      if(!m.zid) m.zid=Z.nid++;
+      if(!m.zs) m.zs=[];
+      if(!m.zs.includes(m.st|0)){ m.zs.push(m.st|0); Z.cnt2[k]=(Z.cnt2[k]|0)+1; }
+      if(!Z.own[k]){
+        const how=bulk?'':m.st>0?'しんか':m.gen>0?'配合':'うまれた';
+        Z.own[k]={w:bulk?'':s.name,d:bulk?0:now,how};
+        if(!bulk){ Z.news.unshift({k,w:s.name,d:now,how}); Z.news=Z.news.slice(0,5); }
+      }
+      Z.seen[k]=1; for(let i=0;i<Math.min(m.st|0,2);i++) Z.seen[zkKey(m.sp,i)]=1;   // 前の姿も「見た」に
+    }
+    if(s.adv&&s.adv.B) for(const u of s.adv.B.sides[1]) Z.seen[zkKey(u.sp,u.st)]=1;
+  }
+}
+const zkDate=d=>{ if(!d) return ''; const t=new Date(d); return (t.getMonth()+1)+'月'+t.getDate()+'日'; };
+const zkNo=k=>'No.'+String(ZK_NO[k]).padStart(3,'0');
+const zkSil='filter:brightness(0) drop-shadow(0 0 1px #9a9ad0);opacity:.85';
+const ZK_ST=['子ども','大人','最終','最終'];
+let ZK=null;   // 図鑑をひらいているとき {race, k}（iPadごと・先生のPCごと）
+function zkHowJP(o){ return o.how==='配合'?'配合で はじめて 生んだ':o.how==='しんか'?'はじめて しんかさせた':'はじめて 育てた'; }
+function zukanHtml(){
+  if(!ZK) return '';
+  const Z=S.zk; if(!Z) return '';
+  const all=ZK_LIST.length, ownN=ZK_LIST.filter(e=>Z.own[e.k]).length, seenN=ZK_LIST.filter(e=>Z.own[e.k]||Z.seen[e.k]).length;
+  let h='<div id="zukan" data-zk="bg"><div class="box">';
+  h+='<div class="row" style="justify-content:space-between;align-items:center;gap:10px"><div style="font-size:26px">モンスター図鑑 <span class="muted" style="font-size:13px">クラスの みんなで うめる</span></div><button data-zk="close">とじる</button></div>';
+  h+='<div style="margin-top:6px;font-size:14px" class="row"><span>とうろく <b class="y" style="font-size:22px">'+ownN+'</b> / '+all+'</span><span class="muted">みんなで 見た <b style="color:#fff;font-size:18px">'+seenN+'</b> / '+all+'</span></div>';
+  h+='<div class="zkbar"><i style="width:'+(ownN/all*100)+'%;background:#ffe066"></i><i style="width:'+((seenN-ownN)/all*100)+'%;background:#6a6aa8"></i></div>';
+  if(ZK.k) return h+zkPage(ZK.k)+'</div></div>';
+  if(Z.news.length){ h+='<div class="zknews">'+Z.news.slice(0,3).map(n=>{ const [sp,st]=n.k.split('_').map(Number); return '<div><span class="zknew">NEW</span> <b>'+esc(NAMES[sp][st])+'</b> が とうろくされた！　'+esc(n.w)+' さんが '+zkHowJP(n)+'（'+zkDate(n.d)+'）</div>'; }).join('')+'</div>'; }
+  const R=ZK.race||'slime';
+  h+='<div class="zktabs">'+ZK_RACES.map(r=>{ const L=ZK_LIST.filter(e=>e.r===r), g=L.filter(e=>Z.own[e.k]).length; return '<button data-zk="r:'+r+'" class="'+(r===R?'on':'')+'" style="border-color:'+RACES[r].c+(r===R?';background:'+RACES[r].c+'33':'')+'"><span style="color:'+RACES[r].c+'">'+RACES[r].n+'</span><span style="font-size:12px;color:#ddd">'+g+'/'+L.length+'</span></button>'; }).join('')+'</div>';
+  h+='<div style="font-size:13px;margin:4px 0 8px;color:#ccc">とくせい「<b style="color:'+RACES[R].c+'">'+RACES[R].t+'</b>」'+RACES[R].d+'</div>';
+  h+='<div class="zkgrid">'+ZK_LIST.filter(e=>e.r===R).map(e=>{
+    const o=Z.own[e.k], sn=Z.seen[e.k], nmT=o||sn?NAMES[e.sp][e.st]:'？？？';
+    const img='<img src="'+imgOf(e.sp,e.st)+'" alt="" style="'+(o?'':zkSil+(sn?'':';opacity:.35'))+'">';
+    const nm=o?esc(nmT):sn?'<span style="color:#ccc">'+esc(nmT)+'</span>':'<span style="color:#7a7ab8">？？？</span>';
+    const sub=o?(o.w?'<span class="y">はじめて：'+esc(o.w)+'</span>':''):sn?'<span class="muted">見た</span>':'';
+    return '<button class="zkcard" data-zk="k:'+e.k+'"><span class="zkno">'+zkNo(e.k)+'</span>'+img+'<span style="font-size:'+nameFs(nmT,15,118)+'px">'+nm+'</span><span style="font-size:11px;min-height:15px">'+sub+'</span></button>';
+  }).join('')+'</div>';
+  h+='<div class="muted" style="font-size:12px;margin-top:8px">はじめて：〇〇＝クラスで さいしょに 育てた人　／　かげ＝見ただけ（冒険で 出会った・しんか前の すがた）</div>';
+  return h+'</div></div>';
+}
+function zkPage(k){
+  const Z=S.zk, [sp,st]=k.split('_').map(Number), R=RACES[raceOf(sp)], lim=isLimited(sp);
+  const o=Z.own[k], sn=Z.seen[k], nm=o||sn?NAMES[sp][st]:'？？？';
+  let h='<div class="row" style="gap:10px;align-items:center;margin-top:10px"><button data-zk="back">◀ もどる</button><span class="muted" style="font-size:18px">'+zkNo(k)+'</span><span style="font-size:26px'+(o?'':';color:'+(sn?'#ccc':'#7a7ab8'))+'">'+esc(nm)+'</span>'+raceTag(sp,14)+'<span class="tag">'+ZK_ST[st]+'</span></div>';
+  h+='<div class="row" style="gap:12px;align-items:stretch;margin-top:10px"><div class="w" style="width:240px;display:flex;align-items:center;justify-content:center;padding:12px;background:#15153a"><img src="'+imgOf(sp,st)+'" alt="" style="width:200px;height:180px;object-fit:contain;'+(o?'':zkSil+(sn?'':';opacity:.35'))+'"></div>';
+  h+='<div class="w zkbox" style="flex:1;min-width:260px;margin-top:0"><div class="zkh">クラスの きろく</div>';
+  if(o){
+    h+=(o.w?'<div class="zkrow"><span>はじめて 育てた人</span><span>'+esc(o.w)+'（'+zkDate(o.d)+'）</span></div>':'')
+      +'<div class="zkrow"><span>みんなで 育てた数</span><span>'+(Z.cnt2[k]|0)+'体</span></div>'
+      +'<div class="zkrow"><span>いま 育てている人</span><span>'+S.students.filter(s=>s.mons.some(m=>m.sp===sp&&(m.st|0)===st)).length+'人</span></div>';
+  } else h+='<div style="font-size:15px;line-height:1.7">クラスで まだ だれも 育てていない…<br>いちばん乗りで 名前を のこそう！</div>'+(sn?'<div class="muted" style="font-size:13px;margin-top:4px">冒険で 見たことが ある</div>':'');
+  h+='</div></div>';
+  // しんかの ながれ（タップで その姿の ページへ）
+  const fs=zkForms(sp);
+  const form=f=>{ const kk=zkKey(sp,f), oo=Z.own[kk], ss=Z.seen[kk], t=oo||ss?NAMES[sp][f]:'？？？';
+    return '<button class="zkform'+(kk===k?' on':'')+'" data-zk="k:'+kk+'"><span class="zkno">'+zkNo(kk)+'</span><img src="'+imgOf(sp,f)+'" alt="" style="'+(oo?'':zkSil+(ss?'':';opacity:.35'))+'"><b style="font-size:'+nameFs(t,15,110)+'px'+(oo?'':';color:'+(ss?'#ccc':'#7a7ab8'))+'">'+esc(t)+'</b><span style="font-size:11px" class="muted">'+ZK_ST[f]+'</span></button>'; };
+  h+='<div class="w zkbox"><div class="zkh">しんかの ながれ</div><div class="row" style="gap:8px;align-items:center">'+form(0)+'<span class="muted">▶</span>'+form(1)+'<span class="muted">▶</span>'+(fs.length>3?'<div style="display:flex;flex-direction:column;gap:6px">'+form(2)+form(3)+'</div>':form(2))+'</div>'+(fs.length>3?'<div class="muted" style="font-size:12px;margin-top:4px">大人の すがたから 2つの 最終の すがたに わかれる</div>':'')+'</div>';
+  if(o){
+    const r=speciesRes(sp), up=RES_KEYS.filter(x=>r[x]>0), dn=RES_KEYS.filter(x=>r[x]<0);
+    h+='<div class="w zkbox"><div class="zkh">とくせい・たいせい</div><div style="font-size:16px;color:'+R.c+'">'+R.t+'</div><div style="font-size:13px;margin-bottom:6px">'+R.d+'</div>'
+      +'<div style="font-size:14px">'+up.map(x=>'<span class="zkok">'+RES_JP[x]+(r[x]>=2?' ◎':' ○')+' つよい</span>').join('')+dn.map(x=>'<span class="zkng">'+RES_JP[x]+' × よわい</span>').join('')+'</div><div class="muted" style="font-size:12px;margin-top:4px">（生まれたときの たいせい。しんか・配合で かわることが ある）</div></div>';
+  }
+  h+='<div class="w zkbox"><div class="zkh">であい方</div>'
+    +(st>0?'<div class="zkrow"><span>しんか</span><span>'+esc(Z.own[zkKey(sp,st===3?1:st-1)]||Z.seen[zkKey(sp,st===3?1:st-1)]?NAMES[sp][st===3?1:st-1]:'前の すがた')+'から しんかする</span></div>':'')
+    +(st===0?(lim?'<div class="zkrow"><span>配合</span><span>配合でしか 生まれない</span></div>':'<div class="zkrow"><span>タマゴ</span><span>タマゴガチャから 生まれることがある</span></div><div class="zkrow"><span>配合</span><span>配合で 生まれることがある</span></div>'):'')
+    +(st<3?'<div class="zkrow"><span>冒険</span><span>冒険の あいてとして 出てくる</span></div>':'')+'</div>';
+  return h;
+}
+
 let syncT=null;
 function sync(){ render(); if(bc&&!PAD_ONLY){ clearTimeout(syncT); syncT=setTimeout(()=>bc.postMessage({t:'state',S}),30); } }
 if(bc) bc.onmessage=e=>{
@@ -929,6 +1033,13 @@ function autoGroups(){
   ps.forEach((s,i)=>{ const r=Math.floor(i/4), k=i%4; s.grp=r%2===0?k:3-k; s.picked=false; });
   S.grpPick=false; save(); sync();
 }
+// 完全にランダム（強さは見ない）。出席している人を4グループに同じくらいの人数で分ける
+function randomGroups(){
+  const ps=S.students.filter(s=>!s.absent).sort(()=>Math.random()-0.5);
+  const st=Math.floor(Math.random()*4);
+  ps.forEach((s,i)=>{ s.grp=(st+i)%4; s.picked=false; });
+  S.grpPick=false; save(); sync();
+}
 function openPick(){ for(const s of S.students) s.picked=false; S.grpPick=true; sync(); }
 function closePick(){
   const cap=grpCap();
@@ -941,6 +1052,13 @@ function closePick(){
 }
 function startTraining(){
   if(S.grpPick) closePick();
+  if(S.again){   // 2回目からの育成：メダルはそのまま、行動10・行動チケットはまた5回まで
+    for(const s of S.students){
+      s.acts=s.absent?0:10; s.tk=0; s.hb=0; s.log=[];
+      if(!s.absent && !s.mons.length){ s.mons.push(newMon(1+Math.floor(Math.random()*35))); s.log=['はじめての モンスターが うまれた！']; }
+    }
+    S.again=false; S.phase='train'; playBgm('ranch'); save(); sync(); return;
+  }
   for(const s of S.students){
     if(!REAL) s.medal=s.absent?0:S.cfg.medal;
     if(!(REAL&&S.actsGiven)){
@@ -1205,7 +1323,7 @@ function renderHost(){
 function hostSetup(){
   const c=S.cfg;
   const opt=(k,v,l)=>'<button class="sm '+(c[k]===v?'on':'')+'" data-cfg="'+k+'" data-v="'+v+'">'+l+'</button>';
-  let h='<div class="proj"><h1 style="margin:0 0 6px">モンスターバトル　掃除決めの準備</h1><p class="muted" style="margin:0 0 14px">メダルは掃除決めで配った枚数をそのまま使います。iPadでログインしていない人は、試合では自動で戦います（育成はできません）。</p>';
+  let h='<div class="proj"><h1 style="margin:0 0 6px">モンスターバトル　掃除決めの準備'+(S.again?'<span class="y" style="font-size:22px">（'+S.round+'回目の育成）</span>':'')+'</h1>'+(S.again?'<div class="w msg" style="min-height:0;margin-bottom:10px">'+S.round+'回目の 育成の 準備です。メダルと モンスターは そのまま。行動は10、行動チケットは また5回まで 買えます。</div>':'')+'<p class="muted" style="margin:0 0 14px">メダルは掃除決めで配った枚数をそのまま使います。iPadでログインしていない人は、試合では自動で戦います（育成はできません）。</p>';
   h+='<div class="w" style="padding:14px;display:grid;gap:10px">'
    +'<div class="row">形式：'+opt('format','league','総当たり戦（6試合）')+opt('format','tour','トーナメント戦（4試合）')+'</div>'
    +'<div class="row">戦い方：'+opt('mode','cmd','コマンド（自分で選ぶ）')+opt('mode','auto','オートバトル')+'</div>'
@@ -1214,7 +1332,7 @@ function hostSetup(){
    +'<div class="row">エントリー料 <input type="number" data-num="fee" value="'+c.fee+'" style="width:70px">枚　賭けの上限 <input type="number" data-num="betMax" value="'+c.betMax+'" style="width:70px">枚</div>'
    +'</div>';
   h+='<h2 style="margin:16px 0 8px">グループ</h2><div class="row" style="margin-bottom:8px">'
-   +'<button class="sm" data-h="autoGrp">自動で決める（強さが同じくらいに）</button>'
+   +'<button class="sm" data-h="autoGrp">自動で決める（強さが同じくらいに）</button><button class="sm" data-h="randGrp">完全に ランダム</button>'
    +(S.grpPick?'<button class="sm on" data-h="closePick">学生の受付を締め切る</button><span class="y">受付中：iPadで入るグループを選んでいます（1グループ '+grpCap()+'人まで）。選ばなかった人は締め切りで自動で入ります</span>':'<button class="sm" data-h="openPick">学生が決める（受付を始める）</button>')
    +'</div><div class="muted" style="font-size:13px;margin-bottom:6px">名前をタップで欠席、▶で次のグループへ（先生が手で動かすこともできます）</div><div class="grid4">';
   for(let g=0;g<4;g++){
@@ -1225,7 +1343,7 @@ function hostSetup(){
     }
     h+='</div>';
   }
-  h+='</div><div class="row" style="margin-top:16px"><button data-h="startTrain" style="font-size:20px">育成をはじめる</button></div></div>';
+  h+='</div><div class="row" style="margin-top:16px"><button data-h="startTrain" style="font-size:20px">'+(S.again?'育成をはじめる（'+S.round+'回目・メダルは そのまま）':'育成をはじめる')+'</button><button class="sm" data-zk="open">図鑑を 見る</button><button class="sm" data-h="zkreset">図鑑を からにする</button></div></div>';
   return h;
 }
 function hostTrain(){
@@ -1356,14 +1474,14 @@ function hostFinal(){
 }
 // もう一度 育成から：モンスターとメダルはそのまま、行動10・行動チケット5回に戻して2回目の育成へ
 function againBox(){
-  return '<div class="w" style="padding:12px 16px;margin-top:14px;display:flex;gap:14px;align-items:center;flex-wrap:wrap"><button data-h="again" style="font-size:20px;border-color:#7fe0a0;color:#7fe0a0">もう一度 育成から（'+((S.round||1)+1)+'回目）</button><span class="muted">モンスターとメダルは そのまま。行動は10、行動チケットはまた5回まで買えます</span></div>';
+  return '<div class="w" style="padding:12px 16px;margin-top:14px;display:flex;gap:14px;align-items:center;flex-wrap:wrap"><button data-h="again" style="font-size:20px;border-color:#7fe0a0;color:#7fe0a0">もう一度 育成から（'+((S.round||1)+1)+'回目）</button><span class="muted">準備画面に もどって、グループや 形式を 決めなおせます。モンスターとメダルは そのまま。行動は10、行動チケットはまた5回まで買えます</span></div>';
 }
-function trainAgain(){
+function trainAgain(){   // 12-10：すぐ育成ではなく、準備画面（グループ・形式を決めなおせる）にもどる
   if(S.phase!=='final') return;
-  S.round=(S.round||1)+1;
-  for(const s of S.students){ s.acts=s.absent?0:10; s.tk=0; s.hb=0; s.log=[]; s.picked=false; }
+  S.round=(S.round||1)+1; S.again=true;
+  for(const s of S.students){ s.picked=false; s.acts=s.absent?0:10; s.tk=0; s.hb=0; s.log=[]; }
   S.matches=[]; S.mi=-1; S.cur=null; S.stand=[0,1,2,3].map(()=>({w:0,l:0,hp:0}));
-  S.phase='train'; playBgm('ranch'); save(); sync();
+  S.grpPick=false; S.phase='setup'; playBgm('lobby'); save(); sync();
 }
 
 // ===== iPadの画面 =====
@@ -1375,7 +1493,7 @@ function renderPad(){
     return h+'</div></div>';
   }
   const s=stu(ME);
-  let top='<div class="row" style="justify-content:space-between;margin-bottom:10px"><span style="font-size:18px">'+gname(s.grp)+'　'+esc(s.name||'')+'</span><span class="muted">メダル <span class="y" style="font-size:28px">'+s.medal+'</span> 枚'+(S.phase==='train'?'　行動 <span class="y" style="font-size:28px">'+s.acts+'</span>':'')+'</span></div>';
+  let top='<div class="row" style="justify-content:space-between;margin-bottom:10px"><span style="font-size:18px">'+gname(s.grp)+'　'+esc(s.name||'')+'<button class="sm" data-zk="open" style="margin-left:10px;font-size:15px;padding:6px 12px">図鑑</button></span><span class="muted">メダル <span class="y" style="font-size:28px">'+s.medal+'</span> 枚'+(S.phase==='train'?'　行動 <span class="y" style="font-size:28px">'+s.acts+'</span>':'')+'</span></div>';
   const p=S.phase;
   let body='';
   if(p==='setup'){
@@ -1648,12 +1766,21 @@ function advPanel(s){
   const side='<div class="w cmd" style="padding:8px;width:210px">'+(ac.k>0?'<button data-aback="1" style="font-size:17px">　ひとつ もどる</button>':'')+'<button data-arun="1" style="font-size:17px">　にげる</button><button data-aauto="1" style="font-size:15px;white-space:nowrap">　さいごまで おまかせ</button></div>';
   return h+'<div class="row" style="margin-top:8px;align-items:stretch">'+cmd+sub+'<div class="w msg" style="flex:1;min-width:200px">'+txt+'</div>'+side+'</div>';
 }
+// 12-10：試合のときに なかまの モンスター（すがた・名前・育てている人）を見せる。能力・技は出さない
+function teamStrip(side,big){
+  const P=S.cur; if(!P) return '';
+  const B=P.B, list=B&&S.phase!=='party'?B.sides[side].map(u=>({sid:u.sid,sp:u.sp,st:u.st,name:u.name,ex:u.ex,dead:u.hp<=0})):Object.values(P.party).filter(p=>p.side===side).sort((a,b)=>a.pos-b.pos).map(p=>{ const m=stu(p.sid).mons[p.m]; return m?{sid:p.sid,sp:m.sp,st:m.st,name:monName(m),ex:p.ex,ready:p.ready}:null; }).filter(Boolean);
+  const w=big?96:60;
+  return '<div class="w" style="padding:8px 10px;margin-top:8px"><div style="font-size:15px;margin-bottom:4px" class="'+gcls(P.playing[side])+'">なかま（'+gname(P.playing[side])+'）</div><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax('+(big?170:150)+'px,1fr));gap:8px">'
+    +list.map(x=>{ const o=stu(x.sid), me=x.sid===ME;
+      return '<div style="display:flex;align-items:center;gap:8px;padding:4px 6px;border-radius:8px;border:2px solid '+(me?'#ffe066':'#ffffff33')+(x.dead?';opacity:.45':'')+'"><img src="'+imgOf(x.sp,x.st)+'" alt="" style="width:'+w+'px;height:'+Math.round(w*0.85)+'px;object-fit:contain;flex-shrink:0'+(x.dead?';filter:grayscale(1)':'')+'"><div style="min-width:0"><div style="font-size:'+nameFs(x.name,big?18:16,big?110:90)+'px">'+esc(x.name)+'</div><div style="font-size:13px" class="muted">'+esc(o?o.name:'')+(me?'（あなた）':'')+'</div>'+(x.ex?'<div style="font-size:12px" class="y">グループ'+GROUPS[o.grp]+'から かりた</div>':'')+(x.ready!=null?'<div style="font-size:12px" class="'+(x.ready?'gr':'y')+'">'+(x.ready?'決定':'えらび中…')+'</div>':'')+'</div></div>'; }).join('')+'</div></div>';
+}
 function padParty(s){
   const P=S.cur; const pp=partyOf(ME);
   const np=namePanel(s); if(np) return np;
   if(pp){
     const mine=Object.values(P.party).filter(p=>p.side===pp.side).sort((a,b)=>a.pos-b.pos);
-    let h='<div class="w" style="padding:12px"><div style="font-size:20px">'+P.label+'　あいては '+gname(P.playing[1-pp.side])+(pp.ex?'　<span class="y">（借りられて出場：メダルは動きません）</span>':'')+'</div></div>';
+    let h='<div class="w" style="padding:12px"><div style="font-size:20px">'+P.label+'　あいては '+gname(P.playing[1-pp.side])+(pp.ex?'　<span class="y">（借りられて出場：メダルは動きません）</span>':'')+'</div></div>'+teamStrip(pp.side,true);
     h+='<div style="font-size:18px;margin:12px 0 6px">1. 出すモンスター</div><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:10px">'+s.mons.map((m,i)=>'<div data-pmon="'+i+'">'+monCard(m,i,pp.m===i)+'</div>').join('')+'</div>';
     h+='<div style="font-size:18px;margin:12px 0 6px">2. 作戦（オートのときや時間切れのとき）</div><div class="row">'+TACTICS.map(t=>'<button class="'+(pp.tac===t[0]?'on':'')+'" data-tac="'+t[0]+'">'+t[1]+'</button>').join('')+'</div>';
     h+='<div style="font-size:18px;margin:12px 0 6px">3. ならび（前ほど ねらわれやすい）</div><div class="row">'+mine.map(p=>{ const ms=stu(p.sid).mons[p.m]; return '<button class="'+(p.sid===ME?'on':'')+'" data-pos="'+p.pos+'">'+(p.pos+1)+'. '+esc(ms?monName(ms):'')+(p.sid===ME?'（あなた）':'')+'</button>'; }).join('')+'</div><div class="muted" style="font-size:13px">ほかの人の位置をタップすると入れかわります</div>';
@@ -1707,6 +1834,7 @@ function padBattle(s){
   let h='<div class="row" style="justify-content:space-between"><span>'+P.label+'　'+gname(P.playing[0])+' たい '+gname(P.playing[1])+'</span><span class="muted">ターン '+B.turn+'</span></div>';
   const side=myU?myU.side:0;
   const targeting=myU&&B.phase==='input'&&padUI.cmd&&padUI.need;
+  if(myU) h+=teamStrip(side,false);
   if(myU) h+='<div class="grid4" style="margin-top:8px">'+B.sides[side].map(u=>statusBox(u,u.uid===myU.uid,targeting&&padUI.need==='ally'&&u.hp>0)).join('')+'</div>';
   if(myU){
     h+='<div class="field padfield" style="margin-top:8px;background-image:url(mb-assets/bg_px/bg_arena.webp);justify-content:center"><div class="line">'+B.sides[1-side].map(u=>monHtml(u,180,targeting&&padUI.need==='foe'&&u.hp>0?'on':false)).join('')+'</div></div>';
@@ -1781,12 +1909,20 @@ function render(){
   const app=document.getElementById('app');
   const ae=document.activeElement; if(ae&&ae.dataset&&ae.dataset.name!=null) return;
   const sy=window.scrollY;
-  app.innerHTML=(PAD_ONLY||VIEW==='pad')?renderPad():renderHost();
+  app.innerHTML=((PAD_ONLY||VIEW==='pad')?renderPad():renderHost())+(S&&S.zk?zukanHtml():'');
   window.scrollTo(0,sy);
 }
 document.addEventListener('click',e=>{
-  const t=e.target.closest('[data-pickg],[data-evo],[data-help],[data-bsp],[data-dobreed],[data-prac],[data-doname],[data-noname],[data-view],[data-h],[data-cfg],[data-absent],[data-move],[data-login],[data-logout],[data-sound],[data-pm],[data-act],[data-stat],[data-menu],[data-egg],[data-pmon],[data-tac],[data-pos],[data-ready],[data-bside],[data-bamt],[data-dobet],[data-cmd],[data-sk],[data-tgt],[data-bpick],[data-bswap],[data-acmd],[data-ask],[data-atgt],[data-aback],[data-arun],[data-aauto],[data-askip],[data-aclose],[data-mdclose],[data-dsec],[data-mord],[data-aspd]');
+  const t=e.target.closest('[data-pickg],[data-evo],[data-help],[data-bsp],[data-dobreed],[data-prac],[data-doname],[data-noname],[data-view],[data-h],[data-cfg],[data-absent],[data-move],[data-login],[data-logout],[data-sound],[data-pm],[data-act],[data-stat],[data-menu],[data-egg],[data-pmon],[data-tac],[data-pos],[data-ready],[data-bside],[data-bamt],[data-dobet],[data-cmd],[data-sk],[data-tgt],[data-bpick],[data-bswap],[data-acmd],[data-ask],[data-atgt],[data-aback],[data-arun],[data-aauto],[data-askip],[data-aclose],[data-mdclose],[data-dsec],[data-mord],[data-aspd],[data-zk]');
   if(!t) return; const d=t.dataset;
+  if(d.zk){ const v=d.zk;
+    if(v==='bg'){ if(e.target.closest('.box')) return; ZK=null; }
+    else if(v==='open') ZK={race:ZK&&ZK.race||(ME&&stu(ME)&&stu(ME).mons[0]?raceOf(stu(ME).mons[0].sp):'slime'),k:null};
+    else if(v==='close') ZK=null;
+    else if(v==='back'){ if(ZK) ZK.k=null; }
+    else if(v.startsWith('r:')){ ZK.race=v.slice(2); ZK.k=null; }
+    else if(v.startsWith('k:')){ ZK.k=v.slice(2); ZK.race=raceOf(+ZK.k.split('_')[0]); }
+    render(); return; }
   if(d.view){ VIEW=d.view; if(VIEW==='pad'&&!ME){ ME=S.students[0].id; handle(ME,'claim'); } padMsg=''; render(); return; }
   if(d.sound){ soundOn=!soundOn; ac()&&AC.resume&&AC.resume(); if(soundOn){ playBgm(bgmForPhase()); try{ SND.coin(); }catch(e){} } else stopBgm(); render(); return; }
   if(d.logout){ ME=null; render(); return; }
@@ -1794,14 +1930,16 @@ document.addEventListener('click',e=>{
   if(d.h){
     if(d.h==='startTrain') startTraining();
     if(d.h==='autoGrp') autoGroups();
+    if(d.h==='randGrp') randomGroups();
     if(d.h==='openPick') openPick();
     if(d.h==='closePick') closePick();
     if(d.h==='finishTrain') finishTraining();
     if(d.h==='startBattle') startBattle();
     if(d.h==='toggleMode'){ S.cur.mode=S.cur.mode==='cmd'?'auto':'cmd'; sync(); }
     if(d.h==='next') nextMatch();
-    if(d.h==='toSetup'){ S.phase='setup'; S.round=1; sync(); }
+    if(d.h==='toSetup'){ S.phase='setup'; S.round=1; S.again=false; sync(); }
     if(d.h==='again'){ trainAgain(); }
+    if(d.h==='zkreset'){ if(zkArm){ zkArm=false; S.zk=null; for(const s of S.students) for(const m of s.mons){ delete m.zid; delete m.zs; } zkInit(); save(); sync(); } else { zkArm=true; t.textContent='もう一度押すと図鑑が からになります（今いるモンスターは まとめて登録しなおし）'; setTimeout(()=>{zkArm=false;render();},4000); } }
     if(d.h==='reset'){ if(resetArm){ resetArm=false; for(const s of S.students){ s.mons=[]; s.wasAbsent=false; } save(); sync(); } else { resetArm=true; t.textContent='もう一度押すと全員のモンスターが消えます'; setTimeout(()=>{resetArm=false;render();},4000); } }
     return;
   }
@@ -1876,7 +2014,7 @@ handle=function(sid,a,d){
   if(a==='cmd' && d===null && S.phase==='battle'){ const B=S.cur.B; const u=B.sides.flat().find(x=>x.sid===sid&&x.hp>0); if(u&&B.phase==='input'){ delete B.cmds[u.uid]; B.got[u.uid]=true; sync(); checkInputDone(); } return; }
   return _handle(sid,a,d);
 };
-let resetArm=false;
+let resetArm=false; let zkArm=false;
 document.addEventListener('input',e=>{ if(e.target.dataset&&e.target.dataset.name!=null) padUI.nameDraft=e.target.value; });
 document.addEventListener('change',e=>{
   const t=e.target;
@@ -1945,6 +2083,10 @@ async function hostMain(){
     S.students.push({id:tok,sid,name:sid,grp:r.grp!=null?r.grp:i%4,medal:CB[sid]||0,acts:acts?Math.max(0,acts[sid]|0):0,tk:Math.max(0,tks[sid]|0),hb:Math.max(0,hbs[sid]|0),mons:(r.mons||[]).map(normMon),human:false,absent:false,wasAbsent:!!r.wasAbsent,log:[]});
   });
   if(acts) S.actsGiven=true;
+  // 図鑑（クラスで1つ）：先生の鍵の秘密の場所に、クラスごとに保存
+  ZKP=HOST.S+'/mbzk/'+fbKey(SESS.cls||'_');
+  try{ const z=await HOST.be.get(ZKP).catch(()=>null); S.zk=z&&z.j?JSON.parse(z.j):null; }catch(e){ S.zk=null; }
+  zkInit(); zkJ=JSON.stringify(S.zk); HOST.be.set(ZKP,{j:zkJ,t:nowT()}).catch(()=>{ zkJ=''; });
   monJ={}; S.students.forEach(s=>monJ[s.id]=JSON.stringify({mons:s.mons,grp:s.grp,wasAbsent:!!s.wasAbsent}));
   await HOST.clean.update(CLEAN,{st:'playing'}).catch(()=>{});
   persistNow();
@@ -1961,6 +2103,7 @@ async function hostMain(){
   HOST.be.on(T+'/here',v=>{ HERE=new Set(Object.keys(v||{})); render(); });
   sync();
 }
+let ZKP='', zkJ='';
 let CONN=true, HERE=new Set(), monJ={}, pubT=null, pubLast=0, meJ={}, cbJ='';
 function padReq(sid,r){
   const tok=TOK[sid]; if(!tok) return {ok:false,msg:'この掃除決めには参加していません'};
@@ -2054,6 +2197,8 @@ sync=function(){ if(VIEW!=='host'){ render(); return; } render(); publish(); per
 save=function(){
   try{ localStorage.setItem(CFG_KEY,JSON.stringify(S.cfg)); }catch(e){}
   if(!HOST) return;
+  zkScan();
+  if(ZKP&&S.zk){ const z=JSON.stringify(S.zk); if(z!==zkJ){ zkJ=z; HOST.be.set(ZKP,{j:z,t:nowT()}).catch(e=>{ console.warn(e); zkJ=''; }); } }
   for(const s of S.students){ const j=JSON.stringify({mons:s.mons,grp:s.grp,wasAbsent:!!s.wasAbsent}); if(monJ[s.id]===j) continue; monJ[s.id]=j; HOST.be.set(HOST.S+'/mb/'+s.sid,{j,t:nowT()}).catch(e=>{ console.warn(e); monJ[s.id]=''; }); }
   persistSoon();
 };
