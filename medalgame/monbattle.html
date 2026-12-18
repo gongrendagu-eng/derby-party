@@ -355,12 +355,19 @@ function newMon(sp,gen){
 }
 function speciesName(m){ return NAMES[m.sp][m.st]; }
 function monName(m){ return m.nick||NAMES[m.sp][m.st]; }
-function growthCap(m){ return 180+60*m.gen; }
+// のびしろ（育ちの上限）：0代目は200。配合1代ごとに+60。ここまで来ると もう育たない（12-13）
+function growthCap(m){ return 200+60*(m.gen|0); }
 // 能力の上限（MAX）
-const CAP={hp:450,mp:150,atk:150,def:150,spd:150,int:150};
+const CAP={hp:999,mp:200,atk:999,def:999,spd:999,int:999};
 // 姿ごとの上限（子ども・大人・最終）。最終の姿は CAP と同じ
-const STAGE_CAP=[{hp:150,mp:40,atk:60,def:60,spd:60,int:60},{hp:300,mp:80,atk:100,def:100,spd:100,int:100},CAP];
-const capOf=(m,k)=>Math.min(CAP[k],STAGE_CAP[Math.min(2,m.st|0)][k]);
+const STAGE_CAP=[{hp:150,mp:40,atk:60,def:60,spd:60,int:60},{hp:300,mp:80,atk:100,def:100,spd:100,int:100},{hp:450,mp:150,atk:150,def:150,spd:150,int:150}];
+// 配合1代ごとに 姿ごとの上限が上がる（CAP まで）。12-13
+const GEN_UP={hp:30,mp:10,atk:10,def:10,spd:10,int:10};
+const stageCap=(st,gen,k)=>Math.min(CAP[k],STAGE_CAP[Math.min(2,st|0)][k]+GEN_UP[k]*(gen|0));
+// 配合で生まれた子は、生まれたときの能力＋のびる分（FL_ROOM）までは必ず上げられる（m.fl）
+const FL_ROOM={hp:45,mp:8,atk:15,def:15,spd:15,int:15};
+const capOf=(m,k)=>Math.min(CAP[k],Math.max(stageCap(m.st,m.gen,k),m.fl&&m.fl[k]||0));
+const BREED_DIV=4; // 配合で ひきつぐ 能力（親の上がった分の合計 ÷ 4）
 // 技の系統（育成画面のヒントに使う）
 const FAM={fire:{n:'ほのお',k:['kiba','kaenbreath','hinotama','uzu']},ice:{n:'こおり',k:['kooribreath','tsubute','tsumetai']},thunder:{n:'いかずち',k:['inazuma','ikazuchi','dengeki']},wind:{n:'かぜ',k:['kazakiri','kamaitachi','tsumuji']},power:{n:'ちから技',k:['kudaki','nagi','tossin']},speed:{n:'すばやい技',k:['tsuki','renzoku','hayate']},heal:{n:'回復',k:['iyashi','minna']},guard:{n:'まもり・応援',k:['mamori','minnamamori','chikara','yuuki']},weak:{n:'じゃま',k:['kuzushi','obie','ashidome','jfuuji','wfuuji']},blast:{n:'ばくはつ',k:['bakuretsu']},doku:{n:'どく・マヒ',k:['dokukiba','dokugiri','shibire','shibirekona']}};
 const FAM_BY_TYPE=[['fire','power','thunder','doku'],['guard','power','ice'],['speed','wind','doku'],['ice','thunder','heal','weak'],['heal','guard','fire','wind']];
@@ -385,10 +392,11 @@ function speciesRes(sp){
 }
 // 古いデータをそろえる
 function normMon(m){ normSkills(m); if(!m.fam||!m.fam.length) m.fam=speciesFam(m.sp); if(!m.res) m.res=speciesRes(m.sp); return m; }
-// 能力を上げる（HPは3倍で反映）。育ちの上限を超えたら半分。姿ごとの上限（capOf）まで
+// 能力を上げる（HPは3倍で反映）。のびしろ（growthCap）まで育つと もう上がらない。姿ごとの上限（capOf）まで
 function gain(m,stat,v){
   if(v<=0) return 0;
-  if(m.g>=growthCap(m)) v=Math.max(1,Math.floor(v/2));
+  const room=growthCap(m)-m.g; if(room<=0) return 0;
+  v=Math.min(v,room);
   let add=stat==='hp'?v*3:v;
   add=Math.min(add,capOf(m,stat)-m.s[stat]); if(add<=0) return 0;
   m.g+=v; m.s[stat]+=add; return add;
@@ -476,7 +484,7 @@ function breedPreview(a,b,sp){
   const base=baseStats(sp), st={};
   for(const k of STAT_KEYS){
     const ga=a.s[k]-baseStats(a.sp)[k], gb=b.s[k]-baseStats(b.sp)[k];
-    const c=base[k]+Math.max(0,Math.floor((ga+gb)/5));
+    const c=base[k]+Math.max(0,Math.floor((ga+gb)/BREED_DIV));
     st[k]=[Math.max(1,c-BASE_JIT[k]),Math.min(CAP[k],c+BASE_JIT[k])];
   }
   const inh=[...new Set([...a.skills,...b.skills])].sort((x,y)=>SKILLS[y].mp-SKILLS[x].mp).slice(0,2);
@@ -484,7 +492,7 @@ function breedPreview(a,b,sp){
   const fam=speciesFam(sp), famC=[...new Set([...a.fam,...b.fam])].filter(f=>!fam.includes(f)&&f!=='blast');
   const res=speciesRes(sp), resC=RES_KEYS.filter(k=>Math.max(a.res[k],b.res[k])>res[k]&&Math.max(a.res[k],b.res[k])>0);
   const gen=Math.max(a.gen,b.gen)+1;
-  return {st,skills,fam,famC,res,resC,gen,cap:180+60*gen};
+  return {st,skills,fam,famC,res,resC,gen,cap:growthCap({gen})};
 }
 // 育成の行動。stu=生徒、d={m:モンスター番号, a:行動, stat, choice}
 function doAction(stu,d){
@@ -520,9 +528,9 @@ function doAction(stu,d){
     let v=d.stat==='mp'?(d.a==='train_n'?ri(0,2):ri(1,3)):(d.a==='train_n'?ri(0,4):ri(2,6));
     let f=d.a==='train_n'?15:30; if(m.last===d.stat) f+=10;
     if(m.fat>=80) v-=2; else if(m.fat>=50) v-=1;
-    const full=m.s[d.stat]>=capOf(m,d.stat);
+    const full=m.s[d.stat]>=capOf(m,d.stat), gfull=m.g>=growthCap(m);
     const add=gain(m,d.stat,v);
-    log.push(STAT_JP[d.stat]+'が '+(add>0?add+' あがった！':full?'いまの すがたでは これ以上 あがらない（MAX）':'あがらなかった…'));
+    log.push(STAT_JP[d.stat]+'が '+(add>0?add+' あがった！':gfull?'これ以上 あがらない（のびしろが いっぱい。配合すると のびしろが ふえる）':full?'いまの すがたでは これ以上 あがらない（MAX）':'あがらなかった…'));
     if(m.fat>=80 && RNG()<0.2){ m.inj=2; log.push('！'+monName(m)+'は けがをしてしまった（休むを2回で治る）'); }
     m.fat=Math.min(100,m.fat+f); m.last=d.stat;
     if(RNG()<0.05){ const k=learnRandom(m); if(k) log.push('ひらめいた！「'+SKILLS[k].n+'」を おぼえた！'); }
@@ -573,7 +581,8 @@ function doAction(stu,d){
   } else if(d.a==='breed'){
     const bp=breedPair(stu,d), a=stu.mons[bp[0]], b=stu.mons[bp[1]]; const sp=+d.sp;
     const nm=newMon(sp,Math.max(a.gen,b.gen)+1);
-    for(const k of STAT_KEYS){ const ga=a.s[k]-baseStats(a.sp)[k], gb=b.s[k]-baseStats(b.sp)[k]; nm.s[k]=Math.min(CAP[k],nm.s[k]+Math.max(0,Math.floor((ga+gb)/5))); }
+    for(const k of STAT_KEYS){ const ga=a.s[k]-baseStats(a.sp)[k], gb=b.s[k]-baseStats(b.sp)[k]; nm.s[k]=Math.min(CAP[k],nm.s[k]+Math.max(0,Math.floor((ga+gb)/BREED_DIV))); }
+    nm.fl={}; for(const k of STAT_KEYS) nm.fl[k]=Math.min(CAP[k],nm.s[k]+FL_ROOM[k]);
     const inh=[...new Set([...a.skills,...b.skills])].sort((x,y)=>SKILLS[y].mp-SKILLS[x].mp).slice(0,2);
     nm.skills=[...new Set([...nm.skills,...inh])]; normSkills(nm);
     normMon(a); normMon(b);
@@ -1555,16 +1564,17 @@ function resLine(m){
   if(!up.length&&!dn.length) return '';
   return '<div style="font-size:12px">'+(up.length?'<span style="color:#7fe0a0">つよい：'+up.map(k=>RES_JP[k]+(r[k]>=2?'◎':'')).join('・')+'</span>　':'')+(dn.length?'<span style="color:#ff8a8a">よわい：'+dn.map(k=>RES_JP[k]).join('・')+'</span>':'')+'</div>';
 }
+// 配合限定の札（配合の候補・育成カード・くわしい画面）
+function limTag(fs){ return '<span class="tag" style="font-size:'+(fs||12)+'px;color:#111;background:#ff8ad8;border-color:#ff8ad8">配合限定</span>'; }
 function monCard(m,i,sel,n){
   const fat=m.fat, nx=m.st<2?EVO[m.st]:null;
   return '<div class="w" data-pm="'+i+'" style="padding:10px;cursor:pointer;'+(sel?'border-color:#ffe066;box-shadow:0 0 0 2px #000,0 0 0 5px #ffe066':'')+'">'
-   +'<div class="row" style="gap:10px;align-items:flex-start"><img src="'+imgOf(m.sp,m.st)+'" style="width:110px;height:96px;object-fit:contain"><div style="flex:1;min-width:150px"><div style="font-size:20px">'+esc(monName(m))+(m.nick?'<span class="muted" style="font-size:13px">（'+esc(speciesName(m))+'）</span>':'')+raceTag(m.sp)+(m.gen?'<span class="tag">配合'+m.gen+'代目</span>':'')+'</div>'
-   +'<div style="font-size:12px" class="muted">育ち '+m.g+(nx?'（次の進化 '+nx+'）':'（最終の姿）')+'</div>'
-   +['hp','mp','atk','def','spd','int'].map(k=>'<div style="display:grid;grid-template-columns:62px 1fr 36px;gap:6px;align-items:center;font-size:13px"><span style="color:'+STAT_COL[k]+'">'+STAT_JP[k]+'</span>'+barHtml(m.s[k],CAP[k],STAT_COL[k])+'<span'+(m.s[k]>=capOf(m,k)?' class="y"':'')+'>'+(m.s[k]>=capOf(m,k)?'MAX':m.s[k])+'</span></div>').join('')
-   +(m.st<2?'<div style="font-size:11px;color:#bbb">いまの すがたの 上限：HP'+STAGE_CAP[m.st].hp+'・MP'+STAGE_CAP[m.st].mp+'・ほか'+STAGE_CAP[m.st].atk+'（しんかすると 上がる）</div>':'')
+   +'<div class="row" style="gap:10px;align-items:flex-start"><img src="'+imgOf(m.sp,m.st)+'" style="width:110px;height:96px;object-fit:contain"><div style="flex:1;min-width:150px"><div style="font-size:20px">'+esc(monName(m))+(m.nick?'<span class="muted" style="font-size:13px">（'+esc(speciesName(m))+'）</span>':'')+raceTag(m.sp)+(isLimited(m.sp)?limTag():'')+(m.gen?'<span class="tag">配合'+m.gen+'代目</span>':'')+'</div>'
+   +'<div style="font-size:12px" class="muted">育ち '+m.g+' / のびしろ '+growthCap(m)+(m.g>=growthCap(m)?' <span class="y">いっぱい</span>':'')+(nx?'（次の進化 '+nx+'）':'（最終の姿）')+'</div>'
+   +['hp','mp','atk','def','spd','int'].map(k=>'<div style="display:grid;grid-template-columns:62px 1fr 36px;gap:6px;align-items:center;font-size:13px"><span style="color:'+STAT_COL[k]+'">'+STAT_JP[k]+'</span>'+barHtml(m.s[k],capOf(m,k),STAT_COL[k])+'<span'+(m.s[k]>=capOf(m,k)?' class="y"':'')+'>'+(m.s[k]>=capOf(m,k)?'MAX':m.s[k])+'</span></div>').join('')
+   +'<div style="font-size:11px;color:#bbb">いまの すがたの 上限：HP'+stageCap(m.st,m.gen,'hp')+'・MP'+stageCap(m.st,m.gen,'mp')+'・ほか'+stageCap(m.st,m.gen,'atk')+(m.st<2?'（しんかすると 上がる）':'（配合すると 上がる）')+(m.fl?'<br>配合で ひきついだ 能力は、生まれたときより ＋15（HP＋45・MP＋8）までは 上げられる':'')+'</div>'
    +'<div style="font-size:12px;margin-top:3px">つかれ '+fat+'　'+(m.inj?'<span class="r">けが（休むあと'+m.inj+'回）</span>':'')+'</div>'
-   +'<div style="font-size:12px" class="muted">技：'+m.skills.map(k=>SKILLS[k].n+(SKILLS[k].lv?['','Ⅰ','Ⅱ','Ⅲ'][SKILLS[k].lv]:'')).join('・')+'</div>'
-   +'<div style="font-size:12px;color:#c9b6ff">おぼえられる：'+famOf(m).map(f=>FAM[f].n).join('・')+'</div>'+resLine(m)+'<div class="muted" style="font-size:11px;margin-top:3px">ダブルタップで くわしく（技の せつめい）</div></div></div>'
+   +'<div style="font-size:12px;color:#c9b6ff">おぼえられる：'+famOf(m).map(f=>FAM[f].n).join('・')+'</div>'+resLine(m)+'<div class="muted" style="font-size:11px;margin-top:3px">ダブルタップで くわしく（技・せつめい）</div></div></div>'
    +(n>1?'<div class="row" style="gap:6px;margin-top:6px;justify-content:flex-end;align-items:center"><span class="muted" style="font-size:12px">ならびかえ</span><button class="sm" data-mord="'+i+'" data-dir="-1"'+(i>0?'':' disabled')+'>◀ まえへ</button><button class="sm" data-mord="'+i+'" data-dir="1"'+(i<n-1?'':' disabled')+'>うしろへ ▶</button></div>':'')+'</div>';
 }
 function padMonList(s,selectable){ return '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:10px;margin-top:10px">'+s.mons.map((m,i)=>monCard(m,i,selectable&&padUI.m===i,selectable?s.mons.length:0)).join('')+'</div>'; }
@@ -1605,10 +1615,10 @@ function breedPanel(s){
   const card=x=>{ const on=x===sp; return '<button data-bsp="'+x+'" style="flex:1;min-width:150px;max-width:230px;display:flex;flex-direction:column;align-items:center;gap:4px;padding:10px;border-color:'+(on?'#ffe066':'#ff8ad8')+';background:'+(on?'linear-gradient(160deg,#ffe06633,#000 75%)':'#ff8ad811')+(on?';box-shadow:0 0 0 2px #000,0 0 0 5px #ffe066':'')+'">'
     +'<img src="'+imgOf(x,0)+'" alt="" style="width:110px;height:96px;object-fit:contain">'
     +'<span style="font-size:'+nameFs(NAMES[x][0],18,150)+'px">'+esc(NAMES[x][0])+'</span>'
-    +raceTag(x)+(isLimited(x)?'<span style="font-size:12px;color:#ff8ad8">'+(x===cs[0]&&comboOf(raceOf(a.sp),raceOf(b.sp))===x?'とくべつな配合！':'配合限定')+'</span>':'')
+    +raceTag(x)+(isLimited(x)?limTag()+(x===cs[0]&&comboOf(raceOf(a.sp),raceOf(b.sp))===x?'<span class="y" style="font-size:13px">とくべつな配合！</span>':''):'')
     +(on?'<span class="y" style="font-size:12px">▲ えらんでいる</span>':'')+'</button>'; };
   const rng=k=>P.st[k][0]===P.st[k][1]?P.st[k][0]:P.st[k][0]+'〜'+P.st[k][1];
-  const rows=STAT_KEYS.map(k=>'<div style="display:grid;grid-template-columns:62px 1fr 78px 92px;gap:6px;align-items:center;font-size:14px"><span style="color:'+STAT_COL[k]+'">'+STAT_JP[k]+'</span>'+barHtml(P.st[k][1],CAP[k],STAT_COL[k])+'<span>約 '+rng(k)+'</span><span class="muted" style="font-size:12px">（親 '+a.s[k]+'／'+b.s[k]+'）</span></div>').join('');
+  const rows=STAT_KEYS.map(k=>'<div style="display:grid;grid-template-columns:62px 1fr 78px 92px;gap:6px;align-items:center;font-size:14px"><span style="color:'+STAT_COL[k]+'">'+STAT_JP[k]+'</span>'+barHtml(P.st[k][1],Math.max(P.st[k][1],stageCap(0,P.gen,k)),STAT_COL[k])+'<span>約 '+rng(k)+'</span><span class="muted" style="font-size:12px">（親 '+a.s[k]+'／'+b.s[k]+'）</span></div>').join('');
   const up=RES_KEYS.filter(k=>P.res[k]>0), dn=RES_KEYS.filter(k=>P.res[k]<0);
   const sk=k=>SKILLS[k].n+(SKILLS[k].lv?['','Ⅰ','Ⅱ','Ⅲ'][SKILLS[k].lv]:'');
   let h=pickH+'<div style="font-size:19px">配合：どの子を うむ？ <span class="muted" style="font-size:13px">（行動'+ACTIONS.breed.act+'・'+ACTIONS.breed.med+'枚）</span></div>'
@@ -1632,7 +1642,7 @@ function statHelp(){
 function monDetail(m){
   const sk=k=>SKILLS[k].n+(SKILLS[k].lv?['','Ⅰ','Ⅱ','Ⅲ'][SKILLS[k].lv]:'');
   const nx=m.st<2?EVO[m.st]:null;
-  const stats=STAT_KEYS.map(k=>'<div style="display:grid;grid-template-columns:76px 1fr 64px;gap:8px;align-items:center;font-size:15px;padding:2px 0"><span style="color:'+STAT_COL[k]+'">'+STAT_JP[k]+'</span>'+barHtml(m.s[k],CAP[k],STAT_COL[k])+'<span'+(m.s[k]>=capOf(m,k)?' class="y"':'')+'>'+m.s[k]+(m.s[k]>=capOf(m,k)?' MAX':'')+'</span></div><div class="muted" style="font-size:11px;margin:-2px 0 3px 84px">'+STAT_DESC[k].s+'</div>').join('');
+  const stats=STAT_KEYS.map(k=>'<div style="display:grid;grid-template-columns:76px 1fr 64px;gap:8px;align-items:center;font-size:15px;padding:2px 0"><span style="color:'+STAT_COL[k]+'">'+STAT_JP[k]+'</span>'+barHtml(m.s[k],capOf(m,k),STAT_COL[k])+'<span'+(m.s[k]>=capOf(m,k)?' class="y"':'')+'>'+m.s[k]+(m.s[k]>=capOf(m,k)?' MAX':'')+'</span></div><div class="muted" style="font-size:11px;margin:-2px 0 3px 84px">'+STAT_DESC[k].s+'</div>').join('');
   // 技は「とくぎ・じゅもん・回復とサポート」の折りたたみ（タップでひらく）
   const op=padUI.dOpen||(padUI.dOpen={});
   const grp=[['phys','とくぎ','#ffb347',k=>SKILLS[k].k==='phys'],['spell','じゅもん','#7ab8ff',k=>SKILLS[k].k==='spell'],['etc','回復・サポート','#7fe0a0',k=>!['phys','spell'].includes(SKILLS[k].k)]];
@@ -1644,8 +1654,8 @@ function monDetail(m){
   return '<div id="mdetail" data-mdclose="1"><div class="box">'
    +'<div class="row" style="justify-content:space-between;align-items:flex-start"><div class="row" style="gap:12px;align-items:center"><img src="'+imgOf(m.sp,m.st)+'" alt="" style="width:150px;height:130px;object-fit:contain"><div><div style="font-size:'+nameFs(monName(m),24,300)+'px">'+esc(monName(m))+'</div>'
    +(m.nick?'<div class="muted" style="font-size:13px">'+esc(speciesName(m))+'</div>':'')
-   +'<div>'+raceTag(m.sp,14)+'</div>'
-   +'<div style="font-size:13px">育ち '+m.g+(nx?'（次の進化 '+nx+'）':'（最終の姿）')+(m.gen?'　配合'+m.gen+'代目':'')+'</div>'
+   +'<div>'+raceTag(m.sp,14)+(isLimited(m.sp)?limTag(14):'')+'</div>'
+   +'<div style="font-size:13px">育ち '+m.g+' / のびしろ '+growthCap(m)+(nx?'（次の進化 '+nx+'）':'（最終の姿）')+(m.gen?'　配合'+m.gen+'代目':'')+'</div>'
    +'<div style="font-size:13px">つかれ '+m.fat+(m.inj?'　<span class="r">けが（休むあと'+m.inj+'回）</span>':'')+'</div></div></div>'
    +'<button class="sm" data-mdclose="1">とじる</button></div>'
    +'<div style="font-size:15px;margin-top:8px;padding:6px 10px;border:2px solid '+RACES[raceOf(m.sp)].c+';border-radius:8px">とくせい：<b style="color:'+RACES[raceOf(m.sp)].c+'">'+RACES[raceOf(m.sp)].t+'</b><br><span style="font-size:13px">'+RACES[raceOf(m.sp)].d+'</span></div>'
@@ -1948,8 +1958,11 @@ function render(){
   const app=document.getElementById('app');
   const ae=document.activeElement; if(ae&&ae.dataset&&ae.dataset.name!=null) return;
   const sy=window.scrollY;
+  // くわしい画面・図鑑など、中でスクロールする枠の位置を保つ（ほかの人の操作で一番上に戻らないように）
+  const keep=[...app.querySelectorAll('[id],.box')].filter(e=>e.scrollTop>0).map(e=>[e.id?'#'+e.id:null,e.closest('[id]')&&e.closest('[id]').id,e.scrollTop]);
   app.innerHTML=((PAD_ONLY||VIEW==='pad')?renderPad():renderHost())+(S&&S.zk?zukanHtml():'');
   window.scrollTo(0,sy);
+  for(const [sel,pid,top] of keep){ const el=sel?app.querySelector(sel):(pid?app.querySelector('#'+pid+' .box'):null); if(el) el.scrollTop=top; }
 }
 document.addEventListener('click',e=>{
   const t=e.target.closest('[data-pickg],[data-evo],[data-help],[data-bsp],[data-dobreed],[data-prac],[data-doname],[data-noname],[data-view],[data-h],[data-cfg],[data-absent],[data-move],[data-login],[data-logout],[data-sound],[data-pm],[data-act],[data-stat],[data-menu],[data-egg],[data-pmon],[data-tac],[data-pos],[data-ready],[data-bside],[data-bamt],[data-dobet],[data-cmd],[data-sk],[data-tgt],[data-bpick],[data-bswap],[data-acmd],[data-ask],[data-atgt],[data-aback],[data-arun],[data-aauto],[data-askip],[data-aclose],[data-mdclose],[data-dsec],[data-mord],[data-aspd],[data-zk]');
